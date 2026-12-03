@@ -26,7 +26,13 @@ into a phase-colored image (OKLCH hue wheel).
 - energy, angular-momentum and radial charts
 - phasor amplitude editor
 
-## Build and run
+## Run
+
+```sh
+nix run github:brainrake/qmatom
+```
+
+## Develop
 
 Everything builds through the flake:
 
@@ -45,7 +51,6 @@ cargo run -p qmatom --release
 ```sh
 ./app/build-web.sh                 # cargo + wasm-bindgen -> app/pkg
 python3 scripts/serve.py app 8734   # http://127.0.0.1:8734/
-# or fully in nix:  nix build .#web
 ```
 
 **Tests:**
@@ -67,4 +72,4 @@ here; see the link above.
 
 ## License
 
-New code in this repository: MIT.
+MIT — see [LICENSE](LICENSE).

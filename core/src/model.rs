@@ -769,8 +769,12 @@ impl Model {
         let mult = self.normmult;
         // reference: complex components for real single orbitals and
         // combinations of complex orbitals
-        let complex = matches!(self.view_index, VIEW_REAL | VIEW_COMBO_COMP);
+        let complex = matches!(
+            self.view_index,
+            VIEW_REAL | VIEW_COMPLEX | VIEW_COMBO_COMP
+        );
         let mut out: Vec<Vec<ShaderState>> = Vec::new();
+        let mut seen: Vec<(i32, i32, i32)> = Vec::new();
         for st in self.states.iter() {
             if st.m == 0 {
                 if st.mag() == 0.0 {
@@ -786,9 +790,14 @@ impl Model {
                     f3: (st.im * mult * norm) as f32,
                     f4: 0.0,
                 }]);
-            } else if st.m > 0 {
-                let neg = self.state(st.n, st.l, -st.m);
-                let m = st.m;
+            } else {
+                let m = st.m.abs();
+                if seen.contains(&(st.n, st.l, m)) {
+                    continue;
+                }
+                seen.push((st.n, st.l, m));
+                let st = self.state(st.n, st.l, m);
+                let neg = self.state(st.n, st.l, -m);
                 let mphase = if m % 2 == 1 { -1.0 } else { 1.0 };
                 let lgcorr = mphase;
                 let norm = radial_norm(st.n, st.l) * spherical_norm(st.l, m);
@@ -1382,5 +1391,41 @@ mod phasor_click_tests {
             PhasorState::Derived { basis, idx } => m.bases[basis].alt_states[idx].mag(),
         };
         assert!(after < 1e-6, "plain click should clear it");
+    }
+}
+
+#[cfg(test)]
+mod component_tests {
+    use super::*;
+
+    /// A single complex component must be an eigenstate of Lz: |psi|^2 is
+    /// independent of the azimuthal angle (no stripes).
+    #[test]
+    fn complex_component_has_no_azimuthal_modulation() {
+        let mut m = Model::new();
+        m.view_index = VIEW_COMPLEX;
+        m.n_choice = 4;
+        m.l_choice = 3;
+        m.m_choice = -3;
+        m.orbital_changed();
+        let comps = m.component_states();
+        assert_eq!(comps.len(), 1, "a single eigenstate is one component");
+        let s = &comps[0][0];
+        let (m_abs, f1, f2, f3, f4) = (s.m, s.f1, s.f2, s.f3, s.f4);
+        let mut mags = Vec::new();
+        for i in 0..16 {
+            let ph = i as f32 * std::f32::consts::TAU / 16.0;
+            let (c, sn) = (ph.cos(), ph.sin());
+            let re = f1 * (m_abs * ph).cos() + f2 * (m_abs * ph).sin();
+            let im = f3 * (m_abs * ph).cos() + f4 * (m_abs * ph).sin();
+            let _ = (c, sn);
+            mags.push(re * re + im * im);
+        }
+        let max = mags.iter().cloned().fold(0.0f32, f32::max);
+        let min = mags.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(
+            max - min < 1e-6 * max.max(1e-12),
+            "|psi|^2 must not depend on phi: {mags:?}"
+        );
     }
 }

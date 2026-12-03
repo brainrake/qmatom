@@ -66,7 +66,24 @@
             runHook postInstall
           '';
         };
-        default = self.packages.${pkgs.stdenv.hostPlatform.system}.web;
+        # desktop binary
+        qmatom = pkgs.rustPlatform.buildRustPackage {
+          pname = "qmatom";
+          version = "0.1.0";
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          doCheck = false;
+          buildInputs = nativeLibs pkgs;
+          cargoBuildFlags = [ "-p" "qmatom" ];
+        };
+        default = self.packages.${pkgs.stdenv.hostPlatform.system}.qmatom;
+      });
+
+      apps = forAll (pkgs: {
+        default = {
+          type = "app";
+          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.qmatom}/bin/qmatom";
+        };
       });
     };
 }
