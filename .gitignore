@@ -3,3 +3,6 @@ web-rs/pkg/
 web/dist/
 web/node_modules/
 *.webp
+
+!docs/
+!docs/*.webp
