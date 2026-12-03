@@ -151,3 +151,103 @@ pub fn render_cpu(m: &Model, rot: &[f64; 9], w: usize, h: usize) -> Vec<u8> {
     }
     px
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use qmatom_core::model::Model;
+
+    fn identity_rot() -> [f64; 9] {
+        let mut r = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        super::tests_rot(&mut r, 0.0, -std::f64::consts::FRAC_PI_2);
+        r
+    }
+
+    fn stats(px: &[u8]) -> (usize, u8, usize) {
+        let mut non = 0;
+        let mut max = 0u8;
+        let mut colors = std::collections::HashSet::new();
+        for c in px.chunks(4) {
+            let v = c[0].max(c[1]).max(c[2]);
+            if v > 8 {
+                non += 1;
+                colors.insert((c[0], c[1], c[2]));
+            }
+            max = max.max(v);
+        }
+        (non, max, colors.len())
+    }
+
+    /// Steps the model like the frame loop until calibration settles.
+    fn settled(mut m: Model) -> Model {
+        for i in 0..90 {
+            m.update(i as f64 * 16.0);
+        }
+        m
+    }
+
+    #[test]
+    fn render_1s_is_a_centered_blob() {
+        let mut m = Model::new();
+        m.n_choice = 1;
+        m.l_choice = 0;
+        m.m_choice = 0;
+        m.orbital_changed();
+        let m = settled(m);
+        let px = render_cpu(&m, &identity_rot(), 128, 128);
+        let (non, max, colors) = stats(&px);
+        assert!(non > 128 * 128 / 20, "blob too small: {non}");
+        assert!(max > 120, "too dim: {max}");
+        assert!(colors > 4, "image has no shading: {colors}");
+        // 1s on the default view: red-dominant core
+        let c = &px[((64 * 128 + 64) * 4) as usize..][..4];
+        assert!(c[2] > 100 && c[2] > c[0] + 40, "expected red core, got {c:?}");
+    }
+
+    #[test]
+    fn rotation_changes_the_image() {
+        let mut m = Model::new();
+        m.n_choice = 4;
+        m.orbital_changed();
+        let m = settled(m);
+        let a = render_cpu(&m, &identity_rot(), 96, 96);
+        let mut rot = identity_rot();
+        super::tests_rot(&mut rot, 0.0, 0.7); // tilt: leaves the z-axis symmetry
+        let b = render_cpu(&m, &rot, 96, 96);
+        let diff = a
+            .iter()
+            .zip(b.iter())
+            .filter(|(x, y)| x != y)
+            .count();
+        assert!(diff > a.len() / 50, "rotation did not change the render");
+    }
+}
+
+#[cfg(test)]
+fn tests_rot(rot: &mut [f64; 9], a1: f64, a2: f64) {
+    let (r1c, r1s) = (a1.cos(), a1.sin());
+    let (r2c, r2s) = (a2.cos(), a2.sin());
+    let m2 = [
+        r1c,
+        -r1s * r2s,
+        r2c * r1s,
+        0.0,
+        r2c,
+        r2s,
+        -r1s,
+        -r1c * r2s,
+        r1c * r2c,
+    ];
+    let m1 = *rot;
+    let mut r = [0.0f64; 9];
+    for j in 0..3 {
+        for i in 0..3 {
+            let mut v = 0.0;
+            for k in 0..3 {
+                v += m1[k + j * 3] * m2[i + k * 3];
+            }
+            r[i + j * 3] = v;
+        }
+    }
+    *rot = r;
+}

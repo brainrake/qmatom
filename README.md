@@ -14,6 +14,8 @@ core, plus the original applet source for reference.
 | `web/` | TypeScript reference port (canvas + WebGL2) | browser |
 | `original/` | Paul Falstad's original `AtomViewer.java` and page | reference |
 
+![qmatom](docs/screenshot.webp)
+
 ## What it does
 
 Hydrogen-like orbitals ψₙₗₘ with the same conventions as the original

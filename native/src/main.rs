@@ -681,6 +681,7 @@ impl Render for Qmatom {
 }
 
 fn main() {
+    env_logger::init();
     Application::new().run(|cx: &mut App| {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
