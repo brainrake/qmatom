@@ -21,10 +21,10 @@ const VIEW_DIST: f64 = 12.0;
 const ZOOM: f64 = 16.55;
 const ZOOM_SLICED: f64 = 8.0;
 
-const RAY_VERT: &str = include_str!("../shader/ray.vert");
-const RAY_FRAG: &str = include_str!("../shader/ray.frag");
-const COPY_VERT: &str = include_str!("../shader/copy.vert");
-const COPY_FRAG: &str = include_str!("../shader/copy.frag");
+const RAY_VERT: &str = include_str!("../../shaders/ray.vert");
+const RAY_FRAG: &str = include_str!("../../shaders/ray.frag");
+const COPY_VERT: &str = include_str!("../../shaders/copy.vert");
+const COPY_FRAG: &str = include_str!("../../shaders/copy.frag");
 
 pub struct Renderer {
     gl: Gl,

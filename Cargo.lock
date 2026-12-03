@@ -4576,8 +4576,11 @@ name = "qmatom-native"
 version = "0.1.0"
 dependencies = [
  "env_logger",
+ "glow",
  "gpui",
  "image",
+ "khronos-egl",
+ "libloading",
  "log",
  "qmatom-core",
 ]

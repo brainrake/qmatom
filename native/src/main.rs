@@ -1,5 +1,6 @@
 //! qmatom native — gpui port of Paul Falstad's Hydrogen Atom Orbital Viewer.
 
+mod gl_render;
 mod render;
 
 use gpui::prelude::*;
@@ -58,6 +59,7 @@ fn m_bounds(view: usize, l: i32) -> (i32, i32) {
 
 struct Qmatom {
     model: Model,
+    gl: Option<gl_render::GlRenderer>,
     rot: [f64; 9],
     image: Option<Arc<RenderImage>>,
     last_x_rot: f64,
@@ -78,8 +80,13 @@ impl Qmatom {
         model.orbital_changed();
         let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         rotate_into(&mut rot, 0.0, -std::f64::consts::FRAC_PI_2);
+        let gl = gl_render::GlRenderer::new();
+        if gl.is_none() {
+            log::warn!("EGL/GLES unavailable; falling back to the CPU raytracer");
+        }
         Self {
             model,
+            gl,
             rot,
             image: None,
             last_x_rot: 0.0,
@@ -258,7 +265,10 @@ impl Render for Qmatom {
         }
 
         let grid = (self.model.resolution.max(2) & !1) as usize;
-        let pixels = render::render_cpu(&self.model, &self.rot, grid, grid);
+        let pixels = match self.gl.as_mut() {
+            Some(g) => g.render(&self.model, &self.rot, grid as i32, grid as i32),
+            None => render::render_cpu(&self.model, &self.rot, grid, grid),
+        };
         let buf = image::ImageBuffer::<image::Rgba<u8>, Vec<u8>>::from_raw(
             grid as u32,
             grid as u32,

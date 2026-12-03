@@ -11,7 +11,7 @@ core, plus the original applet source for reference.
 | track | stack | target |
 |---|---|---|
 | `web-rs/` | Rust → WebAssembly, Leptos UI, WebGL2 raytracer (GLSL) | browser |
-| `native/` | Rust, [gpui](https://gpui.rs) UI, CPU raytracer | desktop |
+| `native/` | Rust, [gpui](https://gpui.rs) UI, offscreen GLES + CPU fallback | desktop |
 | `core/` | Rust: wavefunctions, states, bases, phasor model | shared |
 | `web/` | TypeScript reference port (canvas + WebGL2) | browser |
 | `original/` | Paul Falstad's original `AtomViewer.java` and page | reference |
@@ -28,6 +28,16 @@ preserved: real/complex orbitals, n = 1…16, combinations, alternate bases
 (Lx/Ly/cubic-f, sp/sp²/sp³ hybrids), phase-color palette, time evolution,
 X/Y/Z slicing, mouse rotation and pattern rotation, autoscale and
 brightness calibration.
+
+## Renderers
+
+The browser build compiles `shaders/ray.frag` (GLSL ES 3.00) into a WebGL2
+program and raytraces per pixel. The native build compiles the *same shader
+file* into an offscreen EGL/GLES 3.0 context and reads the frame back
+(`glReadPixels`) into gpui's `RenderImage` — gpui exposes no GPU texture
+handoff, so one readback per frame is the price of reuse. Where EGL is
+unavailable (headless CI, exotic drivers) the app logs it and falls back to a
+CPU raytracer in `native/src/render.rs`, which mirrors the shader math.
 
 ## Build and run
 

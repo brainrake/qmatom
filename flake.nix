@@ -22,6 +22,8 @@
           libxcursor
           libxrandr
           libxi
+          mesa
+          libglvnd
         ];
     in
     {
