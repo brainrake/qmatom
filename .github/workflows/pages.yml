@@ -34,6 +34,15 @@ jobs:
           [ -f favicon.ico ] && cp favicon.ico site/ || true
           wasm-bindgen --target web --no-typescript --out-dir site/pkg \
             --out-name qmatom target/wasm32-unknown-unknown/release/qmatom.wasm
+          # content-hashed assets: GitHub Pages caches by URL for minutes, and
+          # the wasm filename never changes, so stale clients would keep an old
+          # build until the cache expires
+          H=$(sha256sum site/pkg/qmatom_bg.wasm | cut -c1-12)
+          mv site/pkg/qmatom.js "site/pkg/qmatom.$H.js"
+          mv site/pkg/qmatom_bg.wasm "site/pkg/qmatom_bg.$H.wasm"
+          sed -i "s/qmatom_bg\.wasm/qmatom_bg.$H.wasm/g" "site/pkg/qmatom.$H.js"
+          sed -i "s#./pkg/qmatom\.js#./pkg/qmatom.$H.js#" site/index.html
+          grep -o 'pkg/qmatom[^"]*' site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

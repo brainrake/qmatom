@@ -5,7 +5,7 @@ mod charts;
 mod gl;
 
 use eframe::egui;
-use egui::containers::{CentralPanel, Panel};
+use egui::containers::{CentralPanel, ComboBox, Panel};
 use gl::GlRenderer;
 use qmatom_core::model::{
     Model, PhasorState, Sel, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z,
@@ -38,13 +38,6 @@ struct Qmatom {
     glr: Option<GlRenderer>,
     gl: Option<gl::Gl>,
     tex: Option<egui::TextureHandle>,
-    open_view: bool,
-    open_slice: bool,
-    open_mouse: bool,
-    open_samples: bool,
-    open_n: bool,
-    open_l: bool,
-    open_m: bool,
     now_ms: f64,
 }
 
@@ -65,45 +58,7 @@ impl Qmatom {
         model.orbital_changed();
         let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         rotate(&mut rot, 0.0, -std::f64::consts::FRAC_PI_2);
-        Self { model, rot, glr, gl, tex: None, open_view: false, open_slice: false, open_mouse: false, open_samples: false, open_n: false, open_l: false, open_m: false, now_ms: 0.0 }
-    }
-
-    /// Plain-widget dropdown: a button plus a list rendered below it.
-    /// (egui popup menus swallow pointer clicks in this build.)
-    fn dropdown_button(ui: &mut egui::Ui, width: f32, text: &str, open: &mut bool) {
-        let btn = egui::Button::new(
-            egui::RichText::new(format!("{text}  ▾")).size(12.0),
-        )
-        .min_size(egui::vec2(width, 20.0));
-        if ui.add(btn).clicked() {
-            *open = !*open;
-        }
-    }
-
-    fn dropdown_list(
-        ui: &mut egui::Ui,
-        width: f32,
-        labels: &[String],
-        selected_idx: usize,
-    ) -> Option<usize> {
-        let mut picked = None;
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
-                for (i, label) in labels.iter().enumerate() {
-                    if ui
-                        .add_sized(
-                            [width, 18.0],
-                            egui::Button::new(label).selected(i == selected_idx),
-                        )
-                        .clicked()
-                    {
-                        picked = Some(i);
-                        break;
-                    }
-                }
-            });
-        });
-        picked
+        Self { model, rot, glr, gl, tex: None, now_ms: 0.0 }
     }
 
     fn section_header(ui: &mut egui::Ui, text: &str) {
@@ -125,66 +80,78 @@ impl Qmatom {
         );
 
         Self::section_header(ui, "Orbital");
-        let view_labels: Vec<String> = VIEW_NAMES.iter().map(|n| n.to_string()).collect();
-        Self::dropdown_button(ui, ui.available_width() - 8.0, VIEW_NAMES[self.model.view_index], &mut self.open_view);
-        if self.open_view {
-            if let Some(i) = Self::dropdown_list(ui, ui.available_width() - 8.0, &view_labels, self.model.view_index) {
-                self.model.view_index = i;
-                self.open_view = false;
-                self.model.rebuild_phasors();
-                self.model.selected_state = None;
-                if self.model.view_index <= VIEW_COMPLEX {
-                    self.model.mouse_mode = MODE_ANGLE;
-                    if self.model.view_index == VIEW_COMPLEX {
-                        self.model.m_choice = -self.model.l_choice;
+        let mut view_pick = None;
+        ComboBox::from_id_salt("view")
+            .width(ui.available_width() - 8.0)
+            .selected_text(VIEW_NAMES[self.model.view_index])
+            .show_ui(ui, |ui| {
+                for (i, name) in VIEW_NAMES.iter().enumerate() {
+                    if ui
+                        .selectable_value(&mut self.model.view_index, i, *name)
+                        .clicked()
+                    {
+                        view_pick = Some(i);
                     }
-                    self.model.orbital_changed();
                 }
+            });
+        if let Some(i) = view_pick {
+            self.model.rebuild_phasors();
+            self.model.selected_state = None;
+            if i <= VIEW_COMPLEX {
+                self.model.mouse_mode = MODE_ANGLE;
+                if i == VIEW_COMPLEX {
+                    // the reference rebuilds the m list as -l..l and lands on
+                    // its first entry, m = -l
+                    self.model.m_choice = -self.model.l_choice;
+                }
+                self.model.orbital_changed();
             }
         }
         if self.model.view_index <= VIEW_COMPLEX {
             let mut changed = false;
-            ui.horizontal(|ui| {
-                ui.label("n");
-                Self::dropdown_button(ui, 60.0, &self.model.n_choice.to_string(), &mut self.open_n);
-            });
-            if self.open_n {
-                let nv: Vec<String> = (1..=16i32).map(|v| v.to_string()).collect();
-                if let Some(i) = Self::dropdown_list(ui, 60.0, &nv, (self.model.n_choice - 1) as usize) {
-                    self.model.n_choice = i as i32 + 1;
-                    self.open_n = false;
-                    changed = true;
-                }
-            }
-            ui.horizontal(|ui| {
-                ui.label("l");
-                Self::dropdown_button(ui, 60.0, &self.model.l_choice.to_string(), &mut self.open_l);
-            });
-            if self.open_l {
-                let lv: Vec<String> = (0..self.model.n_choice).map(|v| v.to_string()).collect();
-                if let Some(i) = Self::dropdown_list(ui, 60.0, &lv, self.model.l_choice as usize) {
-                    self.model.l_choice = i as i32;
-                    self.open_l = false;
-                    changed = true;
-                }
-            }
-            ui.horizontal(|ui| {
-                ui.label("m");
-                Self::dropdown_button(ui, 60.0, &self.model.m_choice.to_string(), &mut self.open_m);
-            });
-            if self.open_m {
-                let (lo, hi) = if self.model.view_index == VIEW_COMPLEX {
-                    (-self.model.l_choice, self.model.l_choice)
-                } else {
-                    (0, 2 * self.model.l_choice)
-                };
-                let mv: Vec<String> = (lo..=hi).map(|v| v.to_string()).collect();
-                if let Some(i) = Self::dropdown_list(ui, 60.0, &mv, (self.model.m_choice - lo) as usize) {
-                    self.model.m_choice = i as i32 + lo;
-                    self.open_m = false;
-                    changed = true;
-                }
-            }
+            let w = ui.available_width() - 8.0;
+            ComboBox::from_id_salt("q_n")
+                .width(w)
+                .selected_text(format!("n = {}", self.model.n_choice))
+                .show_ui(ui, |ui| {
+                    for v in 1..=16i32 {
+                        let sel = self.model.n_choice == v;
+                        if ui.selectable_label(sel, v.to_string()).clicked() {
+                            self.model.n_choice = v;
+                            changed = true;
+                        }
+                    }
+                });
+            let nmax = self.model.n_choice;
+            ComboBox::from_id_salt("q_l")
+                .width(w)
+                .selected_text(format!("l = {}", self.model.l_choice))
+                .show_ui(ui, |ui| {
+                    for v in 0..nmax {
+                        let sel = self.model.l_choice == v;
+                        if ui.selectable_label(sel, v.to_string()).clicked() {
+                            self.model.l_choice = v;
+                            changed = true;
+                        }
+                    }
+                });
+            let (lo, hi) = if self.model.view_index == VIEW_COMPLEX {
+                (-self.model.l_choice, self.model.l_choice)
+            } else {
+                (0, 2 * self.model.l_choice)
+            };
+            ComboBox::from_id_salt("q_m")
+                .width(w)
+                .selected_text(format!("m = {}", self.model.m_choice))
+                .show_ui(ui, |ui| {
+                    for v in lo..=hi {
+                        let sel = self.model.m_choice == v;
+                        if ui.selectable_label(sel, v.to_string()).clicked() {
+                            self.model.m_choice = v;
+                            changed = true;
+                        }
+                    }
+                });
             if changed {
                 self.model.orbital_changed();
                 self.model.rebuild_phasors();
@@ -192,38 +159,47 @@ impl Qmatom {
         }
 
         Self::section_header(ui, "View");
+        let mut slice_pick = None;
         ui.horizontal(|ui| {
-            Self::dropdown_button(ui, 112.0, ["No Slicing", "X Slice", "Y Slice", "Z Slice"][self.model.slice_sel], &mut self.open_slice);
+            let slice_names = ["No Slicing", "X Slice", "Y Slice", "Z Slice"];
+            ComboBox::from_id_salt("slice")
+                .width(112.0)
+                .selected_text(slice_names[self.model.slice_sel])
+                .show_ui(ui, |ui| {
+                    for (i, name) in slice_names.iter().enumerate() {
+                        if ui
+                            .selectable_value(&mut self.model.slice_sel, i, *name)
+                            .clicked()
+                        {
+                            slice_pick = Some(i);
+                        }
+                    }
+                });
             if self.model.view_index > VIEW_COMPLEX {
-                Self::dropdown_button(ui, 112.0, ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"][self.model.mouse_mode.min(4)], &mut self.open_mouse);
+                let mouse_names = ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"];
+                ComboBox::from_id_salt("mouse")
+                    .width(112.0)
+                    .selected_text(mouse_names[self.model.mouse_mode.min(4)])
+                    .show_ui(ui, |ui| {
+                        for (i, name) in mouse_names.iter().enumerate() {
+                            ui.selectable_value(&mut self.model.mouse_mode, i, *name);
+                        }
+                    });
             }
         });
-        if self.open_slice {
-            let labels: Vec<String> = ["No Slicing", "X Slice", "Y Slice", "Z Slice"].iter().map(|n| n.to_string()).collect();
-            if let Some(i) = Self::dropdown_list(ui, 112.0, &labels, self.model.slice_sel) {
-                self.model.slice_sel = i;
-                self.open_slice = false;
-                if i != SLICE_NONE {
-                    self.model.mouse_mode = MODE_SLICE;
+        if let Some(i) = slice_pick {
+            if i != SLICE_NONE {
+                self.model.mouse_mode = MODE_SLICE;
+            }
+        }
+        ComboBox::from_id_salt("samples")
+            .width(ui.available_width() - 8.0)
+            .selected_text(format!("Samples = {}", self.model.samples))
+            .show_ui(ui, |ui| {
+                for s in [9usize, 15, 25, 35, 45, 55] {
+                    ui.selectable_value(&mut self.model.samples, s, format!("Samples = {s}"));
                 }
-            }
-        }
-        if self.open_mouse {
-            let labels: Vec<String> = ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"].iter().map(|n| n.to_string()).collect();
-            if let Some(i) = Self::dropdown_list(ui, 112.0, &labels, self.model.mouse_mode.min(4)) {
-                self.model.mouse_mode = i;
-                self.open_mouse = false;
-            }
-        }
-        let samples = [9usize, 15, 25, 35, 45, 55];
-        Self::dropdown_button(ui, ui.available_width() - 8.0, &format!("Samples = {}", self.model.samples), &mut self.open_samples);
-        if self.open_samples {
-            let labels: Vec<String> = samples.iter().map(|s| format!("Samples = {s}")).collect();
-            if let Some(i) = Self::dropdown_list(ui, ui.available_width() - 8.0, &labels, samples.iter().position(|&s| s == self.model.samples).unwrap_or(1)) {
-                self.model.samples = samples[i];
-                self.open_samples = false;
-            }
-        }
+            });
 
         Self::section_header(ui, "Display");
         ui.columns(2, |cols| {
