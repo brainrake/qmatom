@@ -1357,3 +1357,30 @@ mod probe_tests {
         assert!(!m.shader_states().is_empty(), "negative-m complex orbital renders nothing");
     }
 }
+
+#[cfg(test)]
+mod phasor_click_tests {
+    use super::*;
+
+    #[test]
+    fn click_clears_a_set_vector() {
+        let mut m = Model::new();
+        m.view_index = VIEW_COMBO_REAL;
+        m.rebuild_phasors();
+        m.selected_phasor = Some(0);
+        let p = m.phasors[0].clone();
+        // place the pointer near the rim to set a magnitude
+        m.edit_mag(p.x + p.w * 0.9, p.y + p.h * 0.5);
+        let set = match m.phasors[0].state {
+            PhasorState::Basis(i) => m.states[i].mag(),
+            PhasorState::Derived { basis, idx } => m.bases[basis].alt_states[idx].mag(),
+        };
+        assert!(set > 0.5, "drag should set a vector");
+        m.edit_mag_click();
+        let after = match m.phasors[0].state {
+            PhasorState::Basis(i) => m.states[i].mag(),
+            PhasorState::Derived { basis, idx } => m.bases[basis].alt_states[idx].mag(),
+        };
+        assert!(after < 1e-6, "plain click should clear it");
+    }
+}

@@ -307,7 +307,16 @@ impl Qmatom {
             } else {
                 1.0
             };
-            let gw = ((gh as f32 * aspect).round() as i32).clamp(4, 2048);
+            let mut gw = ((gh as f32 * aspect).round() as i32).clamp(4, 2048);
+            let mut gh = gh;
+            // keep the per-frame cost bounded for very wide/narrow windows
+            const MAX_PIXELS: f32 = 260_000.0;
+            let px = (gw as f32) * (gh as f32);
+            if px > MAX_PIXELS {
+                let k = (MAX_PIXELS / px).sqrt();
+                gw = ((gw as f32 * k) as i32).max(16);
+                gh = ((gh as f32 * k) as i32).max(16);
+            }
             self.grid_w = gw;
             self.grid_h = gh;
             let comps = if self.model.show_components {
@@ -534,7 +543,29 @@ impl Qmatom {
                             self.model.bases[basis].alt_states[idx].text.clone()
                         }
                     };
-                    let resp = resp.on_hover_text(tip);
+                    // immediate tooltip (no hover delay)
+                    if resp.hovered() {
+                        if let Some(pos) = ui.ctx().pointer_hover_pos() {
+                            let painter = ui.ctx().layer_painter(egui::LayerId::new(
+                                egui::Order::Tooltip,
+                                egui::Id::new("phasor_tip"),
+                            ));
+                            let color = egui::Color32::WHITE;
+                            let galley = painter.layout_no_wrap(
+                                tip.clone(),
+                                egui::FontId::proportional(12.0),
+                                color,
+                            );
+                            let at = pos + egui::vec2(14.0, 6.0);
+                            let bg = egui::Rect::from_min_size(at, galley.size()).expand(4.0);
+                            painter.rect_filled(
+                                bg,
+                                4.0,
+                                egui::Color32::from_black_alpha(230),
+                            );
+                            painter.galley(at, galley, color);
+                        }
+                    }
                     let painter = ui.painter();
                     let c = rect.center();
                     let r = 8.0;
@@ -597,6 +628,8 @@ impl Qmatom {
                 PhasorState::Basis(idx) => Sel::Basis(idx),
                 PhasorState::Derived { basis, idx } => Sel::Derived { basis, idx },
             });
+            // a plain click clears a set vector (and restores a cleared one)
+            self.model.edit_mag_click();
         }
     }
 }
