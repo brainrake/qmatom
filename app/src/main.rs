@@ -195,12 +195,6 @@ impl Qmatom {
                         }
                     }
                 });
-            if ui.button("Zoom In").clicked() {
-                self.model.zoom_mult = (self.model.zoom_mult * 1.25).min(8.0);
-            }
-            if ui.button("Zoom Out").clicked() {
-                self.model.zoom_mult = (self.model.zoom_mult * 0.8).max(0.1);
-            }
             if self.model.view_index > VIEW_COMPLEX {
                 let mouse_names = ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"];
                 ComboBox::from_id_salt("mouse")
@@ -211,6 +205,14 @@ impl Qmatom {
                             ui.selectable_value(&mut self.model.mouse_mode, i, *name);
                         }
                     });
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui.small_button("Zoom In").clicked() {
+                self.model.zoom_mult = (self.model.zoom_mult * 1.25).min(8.0);
+            }
+            if ui.small_button("Zoom Out").clicked() {
+                self.model.zoom_mult = (self.model.zoom_mult * 0.8).max(0.1);
             }
         });
         if let Some(i) = slice_pick
