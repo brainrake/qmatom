@@ -172,41 +172,6 @@ impl GlRenderer {
         self.flip(w, h)
     }
 
-    /// Renders one tile per component side by side ("show components").
-    pub fn render_tiles(
-        &mut self,
-        gl: &glow::Context,
-        m: &Model,
-        rot: &[f64; 9],
-        w: i32,
-        h: i32,
-        comps: &[Vec<qmatom_core::model::ShaderState>],
-    ) -> &[u8] {
-        self.ensure_size(gl, w, h);
-        let n = comps.len().max(1) as i32;
-        let tw = (w / n).max(1);
-        unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
-            gl.clear_color(0.0, 0.0, 0.0, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT);
-            for (i, states) in comps.iter().enumerate() {
-                let x0 = i as i32 * tw;
-                self.draw(gl, m, rot, x0, 0, tw, h, states);
-            }
-            gl.read_pixels(
-                0,
-                0,
-                w,
-                h,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(Some(&mut self.rgba)),
-            );
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-        }
-        self.flip(w, h)
-    }
-
     /// Main atom in the view with the per-component tiles in a bottom strip.
     pub fn render_main_with_strip(
         &mut self,
@@ -227,8 +192,7 @@ impl GlRenderer {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
             gl.clear_color(0.0, 0.0, 0.0, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
-            // GL origin is bottom-left: y=0 is the bottom strip, the main atom
-            // occupies everything above it
+            // GL origin is bottom-left: y=0 is the bottom strip
             self.draw(gl, m, rot, 0, strip, w, main_h, &states);
             for (i, cs) in comps.iter().enumerate() {
                 self.draw(gl, m, rot, i as i32 * tw, 0, tw, strip, cs);
@@ -260,6 +224,7 @@ impl GlRenderer {
     }
 
     /// One draw call into the FBO viewport (x0, y0, w, h) for the given states.
+    #[allow(clippy::too_many_arguments)] // one call, many GPU uniforms
     fn draw(
         &self,
         gl: &glow::Context,
@@ -276,7 +241,7 @@ impl GlRenderer {
         } else {
             ZOOM
         };
-        let izoom = 1.0 / zoom;
+        let izoom = m.zoom_mult / zoom;
         let bound_view = m.bound_radius() * 2.0 / m.scale_bar as f64;
         let cam = [
             (VIEW_DIST * rot[2]) as f32,
@@ -307,7 +272,12 @@ impl GlRenderer {
             gl.uniform_1_f32(self.loc("uArayX"), (izoom * aratio) as f32);
             gl.uniform_1_f32(self.loc("uArayY"), izoom as f32);
             gl.uniform_1_f32(self.loc("uColorMult"), m.color_mult as f32);
-            gl.uniform_1_f32(self.loc("uSamples"), m.samples as f32);
+            // keep the evaluation count bounded for any grid size
+            const MAX_EVALS: f64 = 6_000_000.0;
+            let area = (w as f64) * (h as f64);
+            let max_samples = (MAX_EVALS / area).floor().max(1.0) as usize;
+            let samples = m.samples.min(max_samples).max(1);
+            gl.uniform_1_f32(self.loc("uSamples"), samples as f32);
             gl.uniform_1_i32(self.loc("uColor"), m.color as i32);
             gl.uniform_1_i32(self.loc("uSliced"), (m.slice_sel != SLICE_NONE) as i32);
             gl.uniform_1_i32(self.loc("uSliceAxis"), m.slice_sel as i32 - 1);

@@ -264,6 +264,8 @@ pub struct Model {
     pub show_l2: bool,
     pub show_radial: bool,
     pub show_components: bool,
+    pub positive_energy: bool,
+    pub zoom_mult: f64,
     pub speed: f64,
     pub brightness_bar: i32,
     pub resolution: i32,
@@ -337,6 +339,8 @@ impl Model {
             show_l2: false,
             show_radial: false,
             show_components: true,
+            positive_energy: true,
+            zoom_mult: 1.0,
             speed: 40.0,
             brightness_bar: 240,
             resolution: 300,
@@ -463,6 +467,7 @@ impl Model {
         self.bases.len() - 1
     }
 
+    #[allow(clippy::needless_range_loop)] // index doubles as the m quantum number
     fn setup_lbasis(&mut self, n: i32, l: i32, x_axis: bool, arr: &[f64]) -> usize {
         let sct = (l * 2 + 1) as usize;
         let mut basis = AlternateBasis {
@@ -473,8 +478,10 @@ impl Model {
             x_axis,
         };
         for i in 0..sct {
-            let mut ds = DerivedState::default();
-            ds.m = i as i32 - l;
+            let mut ds = DerivedState {
+                m: i as i32 - l,
+                ..Default::default()
+            };
             for j in 0..sct {
                 ds.bstates.push(
                     self.get_state_index(n, l, j as i32 - l)
@@ -506,20 +513,21 @@ impl Model {
         self.bases.len() - 1
     }
 
+    #[allow(clippy::needless_range_loop)] // index doubles as the state label
     fn setup_hybrid(&mut self, arr: &[f64], names: &[&str]) -> usize {
         let sct = 4usize;
         let mut basis = AlternateBasis::default();
         for i in 0..sct {
-            let mut ds = DerivedState::default();
-            ds.text = names[i].to_string();
+            let mut ds = DerivedState {
+                text: names[i].to_string(),
+                ..Default::default()
+            };
             ds.bstates
                 .push(self.get_state_index(2, 0, 0).expect("state exists"));
             ds.coefs.push(C::new(0.0, 0.0));
             for j in 0..3 {
-                ds.bstates.push(
-                    self.get_state_index(2, 1, j as i32 - 1)
-                        .expect("state exists"),
-                );
+                ds.bstates
+                    .push(self.get_state_index(2, 1, j - 1).expect("state exists"));
                 ds.coefs.push(C::new(0.0, 0.0));
             }
             basis.alt_states.push(ds);
@@ -713,14 +721,8 @@ impl Model {
         let scale_value = (outer * 3.15).floor() as i32;
         let mut diff = scale_value - self.scale_bar;
         if diff != 0 {
-            if diff < -5 || diff > 5 {
-                diff /= 3;
-                if diff < -50 {
-                    diff = -50;
-                }
-                if diff > 50 {
-                    diff = 50;
-                }
+            if !(-5..=5).contains(&diff) {
+                diff = (diff / 3).clamp(-50, 50);
             }
             if !self.animated_zoom {
                 diff = scale_value - self.scale_bar;
@@ -907,13 +909,19 @@ impl Model {
             self.normalize();
         }
 
+        // reference: positive mode adds the base energy to every state
+        let base = if self.positive_energy {
+            BASE_ENERGY
+        } else {
+            0.0
+        };
         let mut norm = 0.0;
         for st in self.states.iter_mut() {
             if st.mag() < EPSILON {
                 st.set(0.0, 0.0);
             }
             if tadd != 0.0 {
-                st.rotate(-(st.elevel() + BASE_ENERGY) * tadd);
+                st.rotate(-(st.elevel() + base) * tadd);
             }
             norm += st.mag_squared();
         }

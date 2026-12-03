@@ -195,6 +195,12 @@ impl Qmatom {
                         }
                     }
                 });
+            if ui.button("Zoom In").clicked() {
+                self.model.zoom_mult = (self.model.zoom_mult * 1.25).min(8.0);
+            }
+            if ui.button("Zoom Out").clicked() {
+                self.model.zoom_mult = (self.model.zoom_mult * 0.8).max(0.1);
+            }
             if self.model.view_index > VIEW_COMPLEX {
                 let mouse_names = ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"];
                 ComboBox::from_id_salt("mouse")
@@ -207,10 +213,10 @@ impl Qmatom {
                     });
             }
         });
-        if let Some(i) = slice_pick {
-            if i != SLICE_NONE {
-                self.model.mouse_mode = MODE_SLICE;
-            }
+        if let Some(i) = slice_pick
+            && i != SLICE_NONE
+        {
+            self.model.mouse_mode = MODE_SLICE;
         }
         ComboBox::from_id_salt("samples")
             .width(ui.available_width() - 8.0)
@@ -233,6 +239,10 @@ impl Qmatom {
         ui.columns(2, |cols| {
             cols[0].checkbox(&mut self.model.dimensions, "Dimensions");
             cols[1].checkbox(&mut self.model.auto_zoom, "Auto scale");
+        });
+        ui.columns(2, |cols| {
+            cols[0].checkbox(&mut self.model.positive_energy, "Positive");
+            cols[1].label("");
         });
         ui.columns(2, |cols| {
             cols[0].checkbox(&mut self.model.animated_zoom, "Anim. scale");
@@ -319,7 +329,7 @@ impl Qmatom {
         self.model.last_view_h = rect.height() as f64;
         // paint the raytraced frame into the rect
         if let (Some(glr), Some(gl)) = (self.glr.as_mut(), self.gl.as_ref()) {
-            let gh = (self.model.resolution.max(2) & !1) as i32;
+            let gh = self.model.resolution.max(2) & !1;
             let aspect = if rect.height() > 1.0 {
                 (rect.width() / rect.height()).clamp(0.1, 10.0)
             } else {
@@ -384,6 +394,14 @@ impl Qmatom {
                 egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                 egui::Color32::WHITE,
             );
+        }
+        // wheel zoom over the view
+        if response.hovered() {
+            let scroll = ui.ctx().input(|i| i.smooth_scroll_delta.y);
+            if scroll != 0.0 {
+                let z = self.model.zoom_mult * (scroll as f64 * 0.002).exp();
+                self.model.zoom_mult = z.clamp(0.1, 8.0);
+            }
         }
         // drag handling
         if response.dragged() {
@@ -568,31 +586,31 @@ impl Qmatom {
                         }
                     };
                     // immediate tooltip (no hover delay)
-                    if resp.hovered() {
-                        if let Some(pos) = ui.ctx().pointer_hover_pos() {
-                            let painter = ui.ctx().layer_painter(egui::LayerId::new(
-                                egui::Order::Tooltip,
-                                egui::Id::new("phasor_tip"),
-                            ));
-                            let color = egui::Color32::WHITE;
-                            let galley = painter.layout_no_wrap(
-                                tip.clone(),
-                                egui::FontId::proportional(12.0),
-                                color,
-                            );
-                            // above-right of the cursor, kept on screen
-                            let screen = ui.ctx().content_rect();
-                            let mut at = egui::pos2(pos.x + 14.0, pos.y - galley.size().y - 10.0);
-                            if at.x + galley.size().x + 6.0 > screen.right() {
-                                at.x = pos.x - galley.size().x - 12.0;
-                            }
-                            if at.y < screen.top() + 4.0 {
-                                at.y = pos.y + 16.0;
-                            }
-                            let bg = egui::Rect::from_min_size(at, galley.size()).expand(4.0);
-                            painter.rect_filled(bg, 4.0, egui::Color32::from_black_alpha(230));
-                            painter.galley(at, galley, color);
+                    if resp.hovered()
+                        && let Some(pos) = ui.ctx().pointer_hover_pos()
+                    {
+                        let painter = ui.ctx().layer_painter(egui::LayerId::new(
+                            egui::Order::Tooltip,
+                            egui::Id::unique("phasor_tip"),
+                        ));
+                        let color = egui::Color32::WHITE;
+                        let galley = painter.layout_no_wrap(
+                            tip.clone(),
+                            egui::FontId::proportional(12.0),
+                            color,
+                        );
+                        // above-right of the cursor, kept on screen
+                        let screen = ui.ctx().content_rect();
+                        let mut at = egui::pos2(pos.x + 14.0, pos.y - galley.size().y - 10.0);
+                        if at.x + galley.size().x + 6.0 > screen.right() {
+                            at.x = pos.x - galley.size().x - 12.0;
                         }
+                        if at.y < screen.top() + 4.0 {
+                            at.y = pos.y + 16.0;
+                        }
+                        let bg = egui::Rect::from_min_size(at, galley.size()).expand(4.0);
+                        painter.rect_filled(bg, 4.0, egui::Color32::from_black_alpha(230));
+                        painter.galley(at, galley, color);
                     }
                     let painter = ui.painter();
                     let c = rect.center();
@@ -664,7 +682,7 @@ impl eframe::App for Qmatom {
         self.now_ms = now;
         self.model.update(now);
         if !self.model.stopped {
-            ctx.request_repaint();
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
         let _ = dt;
 

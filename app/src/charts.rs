@@ -1,3 +1,5 @@
+#![allow(clippy::excessive_precision, clippy::approx_constant)] // sRGB transfer constants
+
 //! Chart strip: energy levels + L distribution + radial density, drawn with
 //! the egui painter (one implementation for desktop and web).
 
@@ -169,9 +171,9 @@ pub fn ldist(painter: &Painter, rect: Rect, m: &Model, square: bool) {
         Stroke::new(1.0, Color32::from_gray(90)),
     );
     let mut prev: Option<Pos2> = None;
-    for i in 0..ct {
+    for (i, v) in data.iter().enumerate() {
         let x = rect.left() + (vw2 * i as f32 / (ct - 1) as f32);
-        let y = mid_y - (mult * data[i]) as f32;
+        let y = mid_y - (mult * v) as f32;
         if let Some(q) = prev {
             painter.line_segment([q, Pos2::new(x, y)], Stroke::new(1.0, ACCENT));
         }
@@ -189,7 +191,7 @@ pub fn radial(painter: &Painter, rect: Rect, m: &Model) {
     let sr = scale_radius(n, l) * 3.0;
     let mut max = 0.0f64;
     let mut data = vec![0.0f64; ct];
-    for i in 0..ct {
+    for (i, slot) in data.iter_mut().enumerate() {
         let r = i as f64 * sr / ct as f64 + 1e-8;
         let rho = 2.0 * r / n as f64;
         let dr = hypser((l + 1 - n) as f64, (2 * l + 2) as f64, rho)
@@ -197,8 +199,8 @@ pub fn radial(painter: &Painter, rect: Rect, m: &Model) {
             * radial_norm(n, l)
             * (-rho / 2.0).exp()
             * radial_norm(n, l);
-        data[i] = dr * dr * r * r;
-        max = max.max(data[i]);
+        *slot = dr * dr * r * r;
+        max = max.max(*slot);
     }
     let mid_y = rect.center().y + rect.height() * 0.45;
     let mult = if max == 0.0 {
@@ -207,9 +209,9 @@ pub fn radial(painter: &Painter, rect: Rect, m: &Model) {
         0.9 * rect.height() as f64 / max
     };
     let mut prev: Option<Pos2> = None;
-    for i in 0..ct {
+    for (i, v) in data.iter().enumerate() {
         let x = rect.left() + rect.width() * i as f32 / ct as f32;
-        let y = mid_y - (mult * data[i]) as f32;
+        let y = mid_y - (mult * v) as f32;
         if let Some(q) = prev {
             painter.line_segment([q, Pos2::new(x, y)], Stroke::new(1.0, ACCENT));
         }
