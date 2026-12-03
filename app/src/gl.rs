@@ -203,7 +203,10 @@ impl GlRenderer {
             gl.uniform_3_f32(self.loc("uDirZ"), dz[0], dz[1], dz[2]);
             gl.uniform_1_f32(self.loc("uRadius"), bound_view as f32);
             gl.uniform_1_f32(self.loc("uRhoScale"), m.scale_bar as f32 / 2.0);
-            gl.uniform_1_f32(self.loc("uArayX"), izoom as f32);
+            // preserve aspect: scale the horizontal field of view by the
+            // tile aspect so world units per pixel are equal in x and y
+            let aratio = w as f64 / h as f64;
+            gl.uniform_1_f32(self.loc("uArayX"), (izoom * aratio) as f32);
             gl.uniform_1_f32(self.loc("uArayY"), izoom as f32);
             gl.uniform_1_f32(self.loc("uColorMult"), m.color_mult as f32);
             gl.uniform_1_f32(self.loc("uSamples"), m.samples as f32);
