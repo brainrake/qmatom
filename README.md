@@ -14,11 +14,17 @@ Original: [applet](https://www.falstad.com/qmatom/) ·
 
 Hydrogen-like orbitals ψₙₗₘ with the original's conventions (Bransden radial
 series, Condon–Shortley phase, tesseral real orbitals), raytraced per pixel
-into a phase-colored image (OKLCH hue wheel). Real and complex orbitals,
-n = 1…16, orbital combinations, alternate bases (Lx/Ly/cubic-f, sp/sp²/sp³
-hybrids), time evolution, X/Y/Z slicing, mouse orbit/pattern rotation,
-autoscaling, energy / angular-momentum / radial charts, and the phasor
-amplitude editor.
+into a phase-colored image (OKLCH hue wheel).
+
+- real and complex orbitals, n = 1…16
+- orbital combinations
+- alternate bases: Lx / Ly / cubic-f, sp / sp² / sp³ hybrids
+- time evolution
+- X / Y / Z slicing
+- mouse orbit and pattern rotation
+- autoscaling
+- energy, angular-momentum and radial charts
+- phasor amplitude editor
 
 ## Build and run
 
@@ -38,7 +44,7 @@ cargo run -p qmatom --release
 
 ```sh
 ./app/build-web.sh                 # cargo + wasm-bindgen -> app/pkg
-node scripts/serve.mjs app 8734    # http://127.0.0.1:8734/
+python3 scripts/serve.py app 8734   # http://127.0.0.1:8734/
 # or fully in nix:  nix build .#web
 ```
 

@@ -337,7 +337,7 @@ impl Model {
             show_radial: false,
             speed: 40.0,
             brightness_bar: 240,
-            resolution: 100,
+            resolution: 300,
             scale_bar: 75,
             manual_scale: false,
             t: 0.0,
@@ -770,7 +770,7 @@ impl Model {
         if !self.stopped {
             if self.last_time != 0.0 {
                 self.frame_inc = (frame_ms - self.last_time).max(1.0);
-                tadd = (self.speed * 0.04 - 9.0).exp() * self.frame_inc;
+                tadd = 2.0 * (self.speed * 0.04 - 9.0).exp() * self.frame_inc;
             }
             self.last_time = frame_ms;
         }
@@ -845,11 +845,26 @@ impl Model {
         }
     }
 
+    /// Force the n/l/m choosers into a valid state for the current view.
+    /// Real orbitals take m = 0..2l (m selects a tesseral combination),
+    /// complex orbitals take m = -l..l.
+    pub fn clamp_choices(&mut self) {
+        self.n_choice = self.n_choice.clamp(1, 16);
+        self.l_choice = self.l_choice.clamp(0, self.n_choice - 1);
+        let l = self.l_choice;
+        self.m_choice = if self.view_index == VIEW_COMPLEX {
+            self.m_choice.clamp(-l, l)
+        } else {
+            self.m_choice.clamp(0, 2 * l)
+        };
+    }
+
     /// Single-orbital amplitude setup from n/l/m choosers (orbitalChanged).
     pub fn orbital_changed(&mut self) {
         if self.view_index > VIEW_COMPLEX {
             return;
         }
+        self.clamp_choices();
         self.do_clear();
         if self.view_index == VIEW_REAL {
             let m = self.m_choice;
@@ -1208,4 +1223,29 @@ impl Model {
 pub enum PhasorMut<'a> {
     Basis(&'a mut BasisState),
     Derived(&'a mut DerivedState),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn orbital_choices_are_clamped() {
+        let mut m = Model::new();
+        m.n_choice = 2;
+        m.l_choice = 5;
+        m.m_choice = 9;
+        m.orbital_changed();
+        assert_eq!((m.n_choice, m.l_choice, m.m_choice), (2, 1, 2));
+
+        m.view_index = VIEW_COMPLEX;
+        m.l_choice = 1;
+        m.m_choice = -9;
+        m.orbital_changed();
+        assert_eq!((-1, 1), (m.m_choice, m.l_choice));
+
+        m.n_choice = 0;
+        m.orbital_changed();
+        assert_eq!((m.n_choice, m.l_choice), (1, 0));
+    }
 }

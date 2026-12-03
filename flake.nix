@@ -34,7 +34,7 @@
             cargo
             wasm-bindgen-cli
             lld
-            nodejs
+            python3
           ] ++ nativeLibs pkgs;
           shellHook = ''
             export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath (nativeLibs pkgs)}:$LD_LIBRARY_PATH

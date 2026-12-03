@@ -5,7 +5,7 @@ mod charts;
 mod gl;
 
 use eframe::egui;
-use egui::containers::{CentralPanel, ComboBox, Panel};
+use egui::containers::{CentralPanel, Panel};
 use gl::GlRenderer;
 use qmatom_core::model::{
     Model, PhasorState, Sel, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z,
@@ -38,6 +38,13 @@ struct Qmatom {
     glr: Option<GlRenderer>,
     gl: Option<gl::Gl>,
     tex: Option<egui::TextureHandle>,
+    open_view: bool,
+    open_slice: bool,
+    open_mouse: bool,
+    open_samples: bool,
+    open_n: bool,
+    open_l: bool,
+    open_m: bool,
     now_ms: f64,
 }
 
@@ -58,7 +65,45 @@ impl Qmatom {
         model.orbital_changed();
         let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         rotate(&mut rot, 0.0, -std::f64::consts::FRAC_PI_2);
-        Self { model, rot, glr, gl, tex: None, now_ms: 0.0 }
+        Self { model, rot, glr, gl, tex: None, open_view: false, open_slice: false, open_mouse: false, open_samples: false, open_n: false, open_l: false, open_m: false, now_ms: 0.0 }
+    }
+
+    /// Plain-widget dropdown: a button plus a list rendered below it.
+    /// (egui popup menus swallow pointer clicks in this build.)
+    fn dropdown_button(ui: &mut egui::Ui, width: f32, text: &str, open: &mut bool) {
+        let btn = egui::Button::new(
+            egui::RichText::new(format!("{text}  ▾")).size(12.0),
+        )
+        .min_size(egui::vec2(width, 20.0));
+        if ui.add(btn).clicked() {
+            *open = !*open;
+        }
+    }
+
+    fn dropdown_list(
+        ui: &mut egui::Ui,
+        width: f32,
+        labels: &[String],
+        selected_idx: usize,
+    ) -> Option<usize> {
+        let mut picked = None;
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                for (i, label) in labels.iter().enumerate() {
+                    if ui
+                        .add_sized(
+                            [width, 18.0],
+                            egui::Button::new(label).selected(i == selected_idx),
+                        )
+                        .clicked()
+                    {
+                        picked = Some(i);
+                        break;
+                    }
+                }
+            });
+        });
+        picked
     }
 
     fn section_header(ui: &mut egui::Ui, text: &str) {
@@ -80,91 +125,105 @@ impl Qmatom {
         );
 
         Self::section_header(ui, "Orbital");
-        ComboBox::from_id_salt("view")
-            .width(ui.available_width() - 8.0)
-            .selected_text(VIEW_NAMES[self.model.view_index])
-            .show_ui(ui, |ui| {
-                for (i, name) in VIEW_NAMES.iter().enumerate() {
-                    if ui
-                        .selectable_value(&mut self.model.view_index, i, *name)
-                        .clicked()
-                    {
-                        self.model.rebuild_phasors();
-                        self.model.selected_state = None;
-                        if i <= VIEW_COMPLEX {
-                            self.model.mouse_mode = MODE_ANGLE;
-                            self.model.orbital_changed();
-                        }
+        let view_labels: Vec<String> = VIEW_NAMES.iter().map(|n| n.to_string()).collect();
+        Self::dropdown_button(ui, ui.available_width() - 8.0, VIEW_NAMES[self.model.view_index], &mut self.open_view);
+        if self.open_view {
+            if let Some(i) = Self::dropdown_list(ui, ui.available_width() - 8.0, &view_labels, self.model.view_index) {
+                self.model.view_index = i;
+                self.open_view = false;
+                self.model.rebuild_phasors();
+                self.model.selected_state = None;
+                if self.model.view_index <= VIEW_COMPLEX {
+                    self.model.mouse_mode = MODE_ANGLE;
+                    if self.model.view_index == VIEW_COMPLEX {
+                        self.model.m_choice = -self.model.l_choice;
                     }
+                    self.model.orbital_changed();
                 }
-            });
+            }
+        }
         if self.model.view_index <= VIEW_COMPLEX {
+            let mut changed = false;
             ui.horizontal(|ui| {
                 ui.label("n");
-                let n = &mut self.model.n_choice;
-                if ui.add(egui::DragValue::new(n).range(1..=16)).changed() {
-                    if self.model.l_choice >= self.model.n_choice {
-                        self.model.l_choice = self.model.n_choice - 1;
-                    }
-                    self.model.orbital_changed();
-                }
-                ui.label("l");
-                let l = &mut self.model.l_choice;
-                let nmax = self.model.n_choice;
-                if ui.add(egui::DragValue::new(l).range(0..=nmax - 1)).changed() {
-                    self.model.m_choice = 0;
-                    self.model.orbital_changed();
-                }
-                ui.label("m");
-                let m = &mut self.model.m_choice;
-                let hi = if self.model.l_choice == 0 { 0 } else { self.model.l_choice * 2 };
-                if ui.add(egui::DragValue::new(m).range(0..=hi)).changed() {
-                    self.model.orbital_changed();
-                }
+                Self::dropdown_button(ui, 60.0, &self.model.n_choice.to_string(), &mut self.open_n);
             });
+            if self.open_n {
+                let nv: Vec<String> = (1..=16i32).map(|v| v.to_string()).collect();
+                if let Some(i) = Self::dropdown_list(ui, 60.0, &nv, (self.model.n_choice - 1) as usize) {
+                    self.model.n_choice = i as i32 + 1;
+                    self.open_n = false;
+                    changed = true;
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.label("l");
+                Self::dropdown_button(ui, 60.0, &self.model.l_choice.to_string(), &mut self.open_l);
+            });
+            if self.open_l {
+                let lv: Vec<String> = (0..self.model.n_choice).map(|v| v.to_string()).collect();
+                if let Some(i) = Self::dropdown_list(ui, 60.0, &lv, self.model.l_choice as usize) {
+                    self.model.l_choice = i as i32;
+                    self.open_l = false;
+                    changed = true;
+                }
+            }
+            ui.horizontal(|ui| {
+                ui.label("m");
+                Self::dropdown_button(ui, 60.0, &self.model.m_choice.to_string(), &mut self.open_m);
+            });
+            if self.open_m {
+                let (lo, hi) = if self.model.view_index == VIEW_COMPLEX {
+                    (-self.model.l_choice, self.model.l_choice)
+                } else {
+                    (0, 2 * self.model.l_choice)
+                };
+                let mv: Vec<String> = (lo..=hi).map(|v| v.to_string()).collect();
+                if let Some(i) = Self::dropdown_list(ui, 60.0, &mv, (self.model.m_choice - lo) as usize) {
+                    self.model.m_choice = i as i32 + lo;
+                    self.open_m = false;
+                    changed = true;
+                }
+            }
+            if changed {
+                self.model.orbital_changed();
+                self.model.rebuild_phasors();
+            }
         }
 
         Self::section_header(ui, "View");
         ui.horizontal(|ui| {
-            ComboBox::from_id_salt("slice")
-                .width(112.0)
-                .selected_text(["No Slicing", "X Slice", "Y Slice", "Z Slice"][self.model.slice_sel])
-                .show_ui(ui, |ui| {
-                    for i in 0..4 {
-                        if ui
-                            .selectable_value(&mut self.model.slice_sel, i,
-                                ["No Slicing", "X Slice", "Y Slice", "Z Slice"][i])
-                            .clicked()
-                            && i != SLICE_NONE
-                        {
-                            self.model.mouse_mode = MODE_SLICE;
-                        }
-                    }
-                });
+            Self::dropdown_button(ui, 112.0, ["No Slicing", "X Slice", "Y Slice", "Z Slice"][self.model.slice_sel], &mut self.open_slice);
             if self.model.view_index > VIEW_COMPLEX {
-                ComboBox::from_id_salt("mouse")
-                    .width(112.0)
-                    .selected_text(
-                        ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"]
-                            [self.model.mouse_mode.min(4)],
-                    )
-                    .show_ui(ui, |ui| {
-                        for (i, name) in
-                            ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"].iter().enumerate()
-                        {
-                            ui.selectable_value(&mut self.model.mouse_mode, i, *name);
-                        }
-                    });
+                Self::dropdown_button(ui, 112.0, ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"][self.model.mouse_mode.min(4)], &mut self.open_mouse);
             }
         });
-        ComboBox::from_id_salt("samples")
-            .width(ui.available_width() - 8.0)
-            .selected_text(format!("Samples = {}", self.model.samples))
-            .show_ui(ui, |ui| {
-                for s in [9usize, 15, 25, 35, 45, 55] {
-                    ui.selectable_value(&mut self.model.samples, s, format!("Samples = {s}"));
+        if self.open_slice {
+            let labels: Vec<String> = ["No Slicing", "X Slice", "Y Slice", "Z Slice"].iter().map(|n| n.to_string()).collect();
+            if let Some(i) = Self::dropdown_list(ui, 112.0, &labels, self.model.slice_sel) {
+                self.model.slice_sel = i;
+                self.open_slice = false;
+                if i != SLICE_NONE {
+                    self.model.mouse_mode = MODE_SLICE;
                 }
-            });
+            }
+        }
+        if self.open_mouse {
+            let labels: Vec<String> = ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"].iter().map(|n| n.to_string()).collect();
+            if let Some(i) = Self::dropdown_list(ui, 112.0, &labels, self.model.mouse_mode.min(4)) {
+                self.model.mouse_mode = i;
+                self.open_mouse = false;
+            }
+        }
+        let samples = [9usize, 15, 25, 35, 45, 55];
+        Self::dropdown_button(ui, ui.available_width() - 8.0, &format!("Samples = {}", self.model.samples), &mut self.open_samples);
+        if self.open_samples {
+            let labels: Vec<String> = samples.iter().map(|s| format!("Samples = {s}")).collect();
+            if let Some(i) = Self::dropdown_list(ui, ui.available_width() - 8.0, &labels, samples.iter().position(|&s| s == self.model.samples).unwrap_or(1)) {
+                self.model.samples = samples[i];
+                self.open_samples = false;
+            }
+        }
 
         Self::section_header(ui, "Display");
         ui.columns(2, |cols| {
@@ -216,7 +275,7 @@ impl Qmatom {
 
                 ui.label("Resolution");
                 if ui
-                    .add(egui::Slider::new(&mut self.model.resolution, 20..=300).show_value(false))
+                    .add(egui::Slider::new(&mut self.model.resolution, 20..=600).show_value(false))
                     .changed()
                 {
                     self.model.resolution &= !1;
@@ -249,6 +308,10 @@ impl Qmatom {
                 self.model.maximize();
             }
         });
+        if self.model.view_index > VIEW_COMPLEX {
+            Self::section_header(ui, "States");
+            self.phasors(ui);
+        }
         ui.add_space(8.0);
     }
 
@@ -259,10 +322,16 @@ impl Qmatom {
         self.model.last_view_h = rect.height() as f64;
         // paint the raytraced frame into the rect
         if let (Some(glr), Some(gl)) = (self.glr.as_mut(), self.gl.as_ref()) {
-            let grid = (self.model.resolution.max(2) & !1) as i32;
-            let pixels = glr.render(gl, &self.model, &self.rot, grid, grid);
+            let gh = (self.model.resolution.max(2) & !1) as i32;
+            let aspect = if rect.height() > 1.0 {
+                (rect.width() / rect.height()).clamp(0.1, 10.0)
+            } else {
+                1.0
+            };
+            let gw = ((gh as f32 * aspect).round() as i32).clamp(4, 2048);
+            let pixels = glr.render(gl, &self.model, &self.rot, gw, gh);
             let image = egui::ColorImage::from_rgba_unmultiplied(
-                [grid as usize, grid as usize],
+                [gw as usize, gh as usize],
                 pixels,
             );
             match self.tex.as_mut() {
@@ -361,43 +430,99 @@ impl Qmatom {
     }
 
     fn phasors(&mut self, ui: &mut egui::Ui) {
-        ui.heading("States");
+        if self.model.phasors.is_empty() {
+            ui.label("no states");
+            return;
+        }
+        // group by the row the model laid them out on (n / Lz / Lx / ...)
+        let mut order: Vec<usize> = (0..self.model.phasors.len()).collect();
+        order.sort_by(|&a, &b| {
+            let (pa, pb) = (&self.model.phasors[a], &self.model.phasors[b]);
+            pa.y.partial_cmp(&pb.y).unwrap().then(pa.x.partial_cmp(&pb.x).unwrap())
+        });
         let mut clicked = None;
-        ui.horizontal_wrapped(|ui| {
-            for (i, p) in self.model.phasors.iter_mut().enumerate() {
-                let (re, im, mag) = match p.state {
-                    PhasorState::Basis(idx) => {
-                        let s = &self.model.states[idx];
-                        (s.re, s.im, s.mag())
-                    }
-                    PhasorState::Derived { basis, idx } => {
-                        let d = &self.model.bases[basis].alt_states[idx];
-                        (d.re, d.im, d.mag())
-                    }
-                };
-                let (rect, resp) = ui.allocate_exact_size(
-                    egui::vec2(24.0, 24.0),
-                    egui::Sense::click(),
-                );
-                let p = ui.painter();
-                let bg = egui::Color32::from_white_alpha((40.0 + 200.0 * mag.min(1.0)) as u8);
-                p.rect_filled(rect, 2.0, bg);
-                let stroke = if self.model.selected_phasor == Some(i) {
-                    egui::Stroke::new(1.0, egui::Color32::YELLOW)
-                } else {
-                    egui::Stroke::new(1.0, egui::Color32::from_gray(70))
-                };
-                p.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
-                let c = rect.center();
-                p.line_segment(
-                    [c, egui::pos2(c.x + re as f32 * 12.0, c.y - im as f32 * 12.0)],
-                    egui::Stroke::new(1.0, egui::Color32::WHITE),
-                );
-                if resp.clicked() {
-                    clicked = Some(i);
+        let mut current_y = f64::NAN;
+        let mut idx = 0;
+        while idx < order.len() {
+            let row_y = self.model.phasors[order[idx]].y;
+            if (row_y - current_y).abs() > 1.0 {
+                current_y = row_y;
+                let label = self
+                    .model
+                    .phasor_rows
+                    .iter()
+                    .find(|(y, _)| (y - row_y).abs() < 1.0)
+                    .map(|(_, l)| l.clone());
+                if let Some(text) = label {
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(text)
+                            .size(10.0)
+                            .color(egui::Color32::from_gray(120)),
+                    );
                 }
             }
-        });
+            ui.horizontal_wrapped(|ui| {
+                while idx < order.len() && (self.model.phasors[order[idx]].y - row_y).abs() < 1.0 {
+                    let i = order[idx];
+                    idx += 1;
+                    let p = self.model.phasors[i].clone();
+                    let (re, im, mag) = match p.state {
+                        PhasorState::Basis(b) => {
+                            let st = &self.model.states[b];
+                            (st.re, st.im, st.mag())
+                        }
+                        PhasorState::Derived { basis, idx } => {
+                            let d = &self.model.bases[basis].alt_states[idx];
+                            (d.re, d.im, d.mag())
+                        }
+                    };
+                    let (rect, resp) = ui.allocate_exact_size(
+                        egui::vec2(18.0, 18.0),
+                        egui::Sense::click(),
+                    );
+                    let painter = ui.painter();
+                    let c = rect.center();
+                    let r = 8.0;
+                    painter.circle_stroke(
+                        c,
+                        r,
+                        egui::Stroke::new(
+                            1.0,
+                            egui::Color32::from_gray(90),
+                        ),
+                    );
+                    painter.line_segment(
+                        [egui::pos2(c.x - r, c.y), egui::pos2(c.x + r, c.y)],
+                        egui::Stroke::new(0.5, egui::Color32::from_gray(45)),
+                    );
+                    painter.line_segment(
+                        [egui::pos2(c.x, c.y - r), egui::pos2(c.x, c.y + r)],
+                        egui::Stroke::new(0.5, egui::Color32::from_gray(45)),
+                    );
+                    let len = (mag.max(0.0) as f32).min(1.0) * (r - 1.0);
+                    let scale = if mag > 1e-9 {
+                        len / mag as f32
+                    } else {
+                        0.0
+                    };
+                    let tip = egui::pos2(
+                        c.x + re as f32 * scale,
+                        c.y - im as f32 * scale,
+                    );
+                    let col = if self.model.selected_phasor == Some(i) {
+                        egui::Color32::YELLOW
+                    } else {
+                        egui::Color32::WHITE
+                    };
+                    painter.line_segment([c, tip], egui::Stroke::new(1.2, col));
+                    painter.circle_filled(tip, 1.2, col);
+                    if resp.clicked() {
+                        clicked = Some(i);
+                    }
+                }
+            });
+        }
         if let Some(i) = clicked {
             self.model.selected_phasor = Some(i);
             self.model.selected_state = Some(match self.model.phasors[i].state {
@@ -480,11 +605,6 @@ impl eframe::App for Qmatom {
                         label(rect, "RADIAL  |R|² r²");
                     }
                 });
-        }
-        if self.model.view_index > VIEW_COMPLEX {
-            Panel::right("phasors")
-                .exact_size(220.0)
-                .show(ui, |ui| self.phasors(ui));
         }
         CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
