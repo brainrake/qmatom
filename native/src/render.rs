@@ -1,7 +1,7 @@
 //! CPU raytracer mirroring the WebGL shader (web-rs/shader/ray.frag).
 
 use qmatom_core::model::{Model, ShaderState, SLICE_NONE};
-use qmatom_core::wavefn::{kummer, plgndr};
+use qmatom_core::wavefn::{hypser, plgndr};
 
 pub const VIEW_DIST: f64 = 12.0;
 pub const ZOOM: f64 = 16.55;
@@ -37,7 +37,7 @@ fn eval(m: &Model, states: &[ShaderState], p: [f64; 3], rho_scale: f64) -> [f64;
         let mpos = st.m as i32;
         let rho = 2.0 * r * rho_scale / n as f64;
         let rhol = rho.powi(l);
-        let rad = kummer((l + 1 - n) as f64, (2 * l + 2) as f64, rho) * rhol * (-rho / 2.0).exp();
+        let rad = hypser((l + 1 - n) as f64, (2 * l + 2) as f64, rho) * rhol * (-rho / 2.0).exp();
         let ang = plgndr(l, mpos, ct);
         let q = rad * ang;
         let cm = (mpos as f64 * phi).cos();

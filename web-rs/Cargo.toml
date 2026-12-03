@@ -12,11 +12,10 @@ wasm-bindgen = "=0.2.127"
 js-sys = "=0.3.104"
 web-sys = { version = "=0.3.104", features = [
   "Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement",
-  "HtmlSelectElement", "HtmlOptionElement", "HtmlInputElement", "HtmlLabelElement",
+  "HtmlSelectElement", "HtmlOptionElement", "HtmlInputElement",
   "CanvasRenderingContext2d", "TextMetrics", "DomRect",
   "WebGl2RenderingContext", "WebGlProgram", "WebGlShader", "WebGlBuffer",
   "WebGlFramebuffer", "WebGlTexture", "WebGlUniformLocation",
-  "WebGlActiveInfo", "WebGlContextAttributes",
   "Event", "EventTarget", "PointerEvent", "MouseEvent",
   "console",
 ] }

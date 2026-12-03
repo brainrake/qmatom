@@ -44,8 +44,10 @@ node web-rs/serve.mjs . 8734 # then open http://127.0.0.1:8734/
 **Native (gpui):**
 
 ```sh
-cargo run -p qmatom-native --release
+nix develop -c cargo run -p qmatom-native --release
 ```
+
+The flake's dev shell carries the Vulkan/Wayland/X11 libraries gpui needs.
 
 **TypeScript reference port:**
 

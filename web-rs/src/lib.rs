@@ -47,6 +47,9 @@ thread_local! {
     static CLOSURES: RefCell<Option<ClosureStore>> = const { RefCell::new(None) };
 }
 
+/// Keeps event/frame closures alive for the lifetime of the app; the fields
+/// are never read on purpose.
+#[allow(dead_code)]
 struct ClosureStore {
     ptr: Vec<Closure<dyn FnMut(PointerEvent)>>,
     dbl: Vec<Closure<dyn FnMut(MouseEvent)>>,

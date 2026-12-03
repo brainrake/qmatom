@@ -4,7 +4,7 @@
 
 use qmatom_core::model::{
     Model, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z, MODE_SLICE,
-    SLICE_NONE, SLICE_X, SLICE_Z,
+    SLICE_NONE, SLICE_X,
 };
 use js_sys::Float32Array;
 use std::cell::RefCell;
@@ -400,15 +400,11 @@ impl Renderer {
     }
 
     pub fn get_scaler(&self, vw: f64, vh: f64, zoom: f64) -> f64 {
-        let mut scalex = vw * zoom / 2.0;
-        let mut scaley = vh * zoom / 2.0;
         let aratio = vw / vh;
-        if aratio < 1.0 {
-            scaley *= aratio;
-        } else {
+        let mut scalex = vw * zoom / 2.0;
+        if aratio >= 1.0 {
             scalex /= aratio;
         }
-        let _ = scaley;
         let mut xp = 2.0 * scalex / VIEW_DIST;
         let mult = self.model.borrow().scale_bar as f64 / 50.0;
         xp /= 50.0 * mult;
@@ -513,7 +509,6 @@ impl Renderer {
                 g.stroke();
             }
         }
-        let _ = SLICE_Z;
     }
 
     // ---------- interaction ----------

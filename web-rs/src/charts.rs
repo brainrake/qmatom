@@ -25,15 +25,11 @@ fn ctx(cv: &web_sys::HtmlCanvasElement) -> web_sys::CanvasRenderingContext2d {
 }
 
 fn get_scaler(model: &Model, vw: f64, vh: f64, zoom: f64) -> f64 {
-    let mut scalex = vw * zoom / 2.0;
-    let mut scaley = vh * zoom / 2.0;
     let aratio = vw / vh;
-    if aratio < 1.0 {
-        scaley *= aratio;
-    } else {
+    let mut scalex = vw * zoom / 2.0;
+    if aratio >= 1.0 {
         scalex /= aratio;
     }
-    let _ = scaley;
     let mut xp = 2.0 * scalex / VIEW_DIST;
     let mult = model.scale_bar as f64 / 50.0;
     xp /= 50.0 * mult;
@@ -170,7 +166,6 @@ fn calc_lz(model: &Model, count: usize, maxm: i32, pad: usize, square: bool) -> 
 fn calc_lxy(
     model: &mut Model,
     count: usize,
-    maxm: i32,
     pad: usize,
     x_axis: bool,
     square: bool,
@@ -199,7 +194,6 @@ fn calc_lxy(
             data[mid] += bs.mag_squared();
         }
     }
-    let _ = maxm;
     data.into_iter().map(|v| v.sqrt()).collect()
 }
 
@@ -292,9 +286,9 @@ fn draw_lchart(model: &mut Model, cv: &web_sys::HtmlCanvasElement, square: bool)
     };
 
     if !higher {
-        let d = calc_lxy(model, ct, maxm, pad, true, square);
+        let d = calc_lxy(model, ct, pad, true, square);
         plot(&g, 0.0, &d, false);
-        let d = calc_lxy(model, ct, maxm, pad, false, square);
+        let d = calc_lxy(model, ct, pad, false, square);
         plot(&g, 1.0, &d, false);
     }
     let d = calc_lz(model, ct, maxm, pad, square);

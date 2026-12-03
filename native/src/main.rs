@@ -6,7 +6,7 @@ use gpui::prelude::*;
 use gpui::*;
 use image::Frame;
 use qmatom_core::model::{
-    self, Model, PhasorState, Sel, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z,
+    Model, PhasorState, Sel, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z,
     MODE_SLICE, SLICE_NONE, VIEW_COMPLEX, VIEW_NAMES,
 };
 use std::cell::Cell;
@@ -104,8 +104,8 @@ impl Qmatom {
 
     fn drag(&mut self, pos: Point<Pixels>) {
         let (dx, dy) = (
-            (pos.x - self.mouse.x) as f64,
-            (pos.y - self.mouse.y) as f64,
+            f64::from(pos.x - self.mouse.x),
+            f64::from(pos.y - self.mouse.y),
         );
         self.mouse = pos;
         match self.model.mouse_mode {
@@ -125,10 +125,10 @@ impl Qmatom {
     fn move_slice(&mut self, pos: Point<Pixels>) {
         let Some(b) = self.view_bounds.get() else { return };
         let (x, y) = (
-            (pos.x - b.origin.x) as f64,
-            (pos.y - b.origin.y) as f64,
+            f64::from(pos.x - b.origin.x),
+            f64::from(pos.y - b.origin.y),
         );
-        let (vw, vh) = (b.size.width as f64, b.size.height as f64);
+        let (vw, vh) = (f64::from(b.size.width), f64::from(b.size.height));
         let zoom = if self.model.slice_sel != SLICE_NONE {
             render::ZOOM_SLICED
         } else {
@@ -163,7 +163,7 @@ impl Qmatom {
 }
 
 // ---------- small UI helpers ----------
-fn group(title: &'static str, children: Vec<AnyElement>) -> impl IntoElement {
+fn group(title: &'static str, children: Vec<AnyElement>) -> AnyElement {
     div()
         .flex()
         .flex_col()
@@ -179,6 +179,7 @@ fn group(title: &'static str, children: Vec<AnyElement>) -> impl IntoElement {
                 .child(title.to_uppercase()),
         )
         .children(children)
+        .into_any()
 }
 
 fn row(label: &'static str, value: String, on_minus: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, on_plus: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> AnyElement {
@@ -264,7 +265,7 @@ impl Render for Qmatom {
             pixels,
         )
         .unwrap();
-        let image = Arc::new(RenderImage::new(Frame::new(buf)));
+        let image = Arc::new(RenderImage::new([Frame::new(buf)]));
         self.image = Some(image.clone());
 
         // ---------- sidebar ----------
@@ -589,11 +590,9 @@ impl Render for Qmatom {
                         bounds_cell.set(Some(bounds));
                     },
                     move |bounds, _, window, _| {
-                        if let Some(img) = image_for_paint.as_ref() {
-                            window
-                                .paint_image(bounds, Corners::default(), img.clone(), 0, false)
-                                .ok();
-                        }
+                        window
+                            .paint_image(bounds, Corners::default(), image_for_paint.clone(), 0, false)
+                            .ok();
                     },
                 )
                 .absolute()
@@ -653,7 +652,7 @@ impl Render for Qmatom {
                             .h_full()
                             .flex()
                             .flex_col()
-                            .overflow_y_scroll()
+                            .overflow_hidden()
                             .bg(rgb(0x0d0d11))
                             .border_r_1()
                             .border_color(rgb(0x222228))
@@ -683,9 +682,14 @@ impl Render for Qmatom {
 
 fn main() {
     Application::new().run(|cx: &mut App| {
-        cx.open_window(WindowOptions::default(), |_window, cx| {
-            cx.new(|_cx| Qmatom::new())
-        })
-        .expect("failed to open window");
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                point(px(40.0), px(40.0)),
+                size(px(1120.0), px(760.0)),
+            ))),
+            ..Default::default()
+        };
+        cx.open_window(options, |_window, cx| cx.new(|_cx| Qmatom::new()))
+            .expect("failed to open window");
     });
 }
