@@ -48,6 +48,12 @@ impl Qmatom {
         if glr.is_none() {
             log::warn!("no glow context; the view will stay black");
         }
+        cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        cc.egui_ctx.options_mut(|o| o.theme_preference = egui::ThemePreference::Dark);
+        cc.egui_ctx.style_mut_of(egui::Theme::Dark, |st| {
+            st.spacing.item_spacing = egui::vec2(6.0, 5.0);
+            st.spacing.button_padding = egui::vec2(6.0, 3.0);
+        });
         let mut model = Model::new();
         model.orbital_changed();
         let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
@@ -55,26 +61,45 @@ impl Qmatom {
         Self { model, rot, glr, gl, tex: None, now_ms: 0.0 }
     }
 
-    fn controls(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            ComboBox::from_id_salt("view")
-                .selected_text(VIEW_NAMES[self.model.view_index])
-                .show_ui(ui, |ui| {
-                    for (i, name) in VIEW_NAMES.iter().enumerate() {
-                        if ui
-                            .selectable_value(&mut self.model.view_index, i, *name)
-                            .clicked()
-                        {
-                            self.model.rebuild_phasors();
-                            self.model.selected_state = None;
-                            if i <= VIEW_COMPLEX {
-                                self.model.mouse_mode = MODE_ANGLE;
-                                self.model.orbital_changed();
-                            }
+    fn section_header(ui: &mut egui::Ui, text: &str) {
+        ui.add_space(6.0);
+        ui.label(
+            egui::RichText::new(text.to_uppercase())
+                .size(10.0)
+                .color(egui::Color32::from_gray(120)),
+        );
+    }
+
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("qmatom").size(16.0).strong());
+        ui.label(
+            egui::RichText::new("hydrogen orbital viewer")
+                .size(10.0)
+                .color(egui::Color32::from_gray(110)),
+        );
+
+        Self::section_header(ui, "Orbital");
+        ComboBox::from_id_salt("view")
+            .width(ui.available_width() - 8.0)
+            .selected_text(VIEW_NAMES[self.model.view_index])
+            .show_ui(ui, |ui| {
+                for (i, name) in VIEW_NAMES.iter().enumerate() {
+                    if ui
+                        .selectable_value(&mut self.model.view_index, i, *name)
+                        .clicked()
+                    {
+                        self.model.rebuild_phasors();
+                        self.model.selected_state = None;
+                        if i <= VIEW_COMPLEX {
+                            self.model.mouse_mode = MODE_ANGLE;
+                            self.model.orbital_changed();
                         }
                     }
-                });
-            if self.model.view_index <= VIEW_COMPLEX {
+                }
+            });
+        if self.model.view_index <= VIEW_COMPLEX {
+            ui.horizontal(|ui| {
                 ui.label("n");
                 let n = &mut self.model.n_choice;
                 if ui.add(egui::DragValue::new(n).range(1..=16)).changed() {
@@ -92,16 +117,17 @@ impl Qmatom {
                 }
                 ui.label("m");
                 let m = &mut self.model.m_choice;
-                let (lo, hi) = if self.model.l_choice == 0 {
-                    (0, 0)
-                } else {
-                    (0, self.model.l_choice * 2)
-                };
-                if ui.add(egui::DragValue::new(m).range(lo..=hi)).changed() {
+                let hi = if self.model.l_choice == 0 { 0 } else { self.model.l_choice * 2 };
+                if ui.add(egui::DragValue::new(m).range(0..=hi)).changed() {
                     self.model.orbital_changed();
                 }
-            }
+            });
+        }
+
+        Self::section_header(ui, "View");
+        ui.horizontal(|ui| {
             ComboBox::from_id_salt("slice")
+                .width(112.0)
                 .selected_text(["No Slicing", "X Slice", "Y Slice", "Z Slice"][self.model.slice_sel])
                 .show_ui(ui, |ui| {
                     for i in 0..4 {
@@ -117,6 +143,7 @@ impl Qmatom {
                 });
             if self.model.view_index > VIEW_COMPLEX {
                 ComboBox::from_id_salt("mouse")
+                    .width(112.0)
                     .selected_text(
                         ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"]
                             [self.model.mouse_mode.min(4)],
@@ -129,28 +156,99 @@ impl Qmatom {
                         }
                     });
             }
-            ComboBox::from_id_salt("samples")
-                .selected_text(format!("Samples = {}", self.model.samples))
-                .show_ui(ui, |ui| {
-                    for s in [9usize, 15, 25, 35, 45, 55] {
-                        ui.selectable_value(&mut self.model.samples, s, format!("Samples = {s}"));
-                    }
-                });
-            ui.separator();
-            ui.checkbox(&mut self.model.color, "Phase color");
-            ui.checkbox(&mut self.model.stopped, "Stopped");
-            ui.checkbox(&mut self.model.cubic, "Cubic f");
-            ui.checkbox(&mut self.model.axes_view, "Axes");
-            ui.checkbox(&mut self.model.dimensions, "Dimensions");
-            ui.checkbox(&mut self.model.auto_zoom, "Auto scale");
-            ui.checkbox(&mut self.model.animated_zoom, "Animated scale");
-            ui.checkbox(&mut self.model.always_norm, "Always normalize");
-            ui.separator();
+        });
+        ComboBox::from_id_salt("samples")
+            .width(ui.available_width() - 8.0)
+            .selected_text(format!("Samples = {}", self.model.samples))
+            .show_ui(ui, |ui| {
+                for s in [9usize, 15, 25, 35, 45, 55] {
+                    ui.selectable_value(&mut self.model.samples, s, format!("Samples = {s}"));
+                }
+            });
+
+        Self::section_header(ui, "Display");
+        ui.columns(2, |cols| {
+            cols[0].checkbox(&mut self.model.color, "Phase color");
+            cols[1].checkbox(&mut self.model.stopped, "Stopped");
+        });
+        ui.columns(2, |cols| {
+            cols[0].checkbox(&mut self.model.cubic, "Cubic f");
+            cols[1].checkbox(&mut self.model.axes_view, "Axes");
+        });
+        ui.columns(2, |cols| {
+            cols[0].checkbox(&mut self.model.dimensions, "Dimensions");
+            cols[1].checkbox(&mut self.model.auto_zoom, "Auto scale");
+        });
+        ui.columns(2, |cols| {
+            cols[0].checkbox(&mut self.model.animated_zoom, "Anim. scale");
+            cols[1].checkbox(&mut self.model.always_norm, "Always norm.");
+        });
+
+        Self::section_header(ui, "Charts");
+        ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.model.show_energy, "Energy");
-            ui.checkbox(&mut self.model.show_l, "Angular mom.");
-            ui.checkbox(&mut self.model.show_l2, "Ang. mom.²");
+            ui.checkbox(&mut self.model.show_l, "L");
+            ui.checkbox(&mut self.model.show_l2, "L²");
             ui.checkbox(&mut self.model.show_radial, "Radial");
-            ui.separator();
+        });
+
+        Self::section_header(ui, "Render");
+        ui.spacing_mut().slider_width = ui.available_width() - 96.0;
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(80.0, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| { ui.label("Speed"); },
+            );
+            ui.add(egui::Slider::new(&mut self.model.speed, 1.0..=180.0).show_value(false));
+        });
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(80.0, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| { ui.label("Brightness"); },
+            );
+            let mut bar = self.model.brightness_bar;
+            if ui
+                .add(egui::Slider::new(&mut bar, 1..=4000).show_value(false))
+                .changed()
+                && self.model.best_brightness != 0.0
+            {
+                self.model.user_bright_mult =
+                    (bar as f64 / 100.0).exp() / self.model.best_brightness;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(80.0, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| { ui.label("Resolution"); },
+            );
+            if ui
+                .add(egui::Slider::new(&mut self.model.resolution, 20..=300).show_value(false))
+                .changed()
+            {
+                self.model.resolution &= !1;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(80.0, 18.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| { ui.label("Scale"); },
+            );
+            let mut scale = self.model.scale_bar;
+            if ui
+                .add(egui::Slider::new(&mut scale, 5..=1620).show_value(false))
+                .changed()
+            {
+                self.model.scale_bar = scale;
+                self.model.manual_scale = true;
+            }
+        });
+
+        Self::section_header(ui, "Actions");
+        ui.horizontal(|ui| {
             if ui.button("Clear").clicked() {
                 self.model.do_clear();
                 self.model.selected_state = None;
@@ -163,41 +261,7 @@ impl Qmatom {
                 self.model.maximize();
             }
         });
-    }
-
-    fn sliders(&mut self, ui: &mut egui::Ui) {
-        ui.spacing_mut().slider_width = 110.0;
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Speed");
-            ui.add(egui::Slider::new(&mut self.model.speed, 1.0..=180.0).show_value(false));
-            ui.label("Brightness");
-            let mut bar = self.model.brightness_bar;
-            if ui
-                .add(egui::Slider::new(&mut bar, 1..=4000).show_value(false))
-                .changed()
-            {
-                if self.model.best_brightness != 0.0 {
-                    self.model.user_bright_mult =
-                        (bar as f64 / 100.0).exp() / self.model.best_brightness;
-                }
-            }
-            ui.label("Resolution");
-            if ui
-                .add(egui::Slider::new(&mut self.model.resolution, 20..=300).show_value(false))
-                .changed()
-            {
-                self.model.resolution &= !1;
-            }
-            ui.label("Scale");
-            let mut scale = self.model.scale_bar;
-            if ui
-                .add(egui::Slider::new(&mut scale, 5..=1620).show_value(false))
-                .changed()
-            {
-                self.model.scale_bar = scale;
-                self.model.manual_scale = true;
-            }
-        });
+        ui.add_space(8.0);
     }
 
     fn view(&mut self, ui: &mut egui::Ui) {
@@ -369,8 +433,14 @@ impl eframe::App for Qmatom {
         }
         let _ = dt;
 
-        Panel::top("controls").show(ui, |ui| self.controls(ui));
-        Panel::bottom("sliders").show(ui, |ui| self.sliders(ui));
+        Panel::left("controls")
+            .resizable(true)
+            .min_size(240.0)
+            .max_size(340.0)
+            .default_size(266.0)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| self.sidebar(ui));
+            });
         if self.model.show_energy || self.model.show_l || self.model.show_l2 || self.model.show_radial {
             Panel::bottom("charts")
                 .exact_size(88.0)

@@ -85,19 +85,27 @@ void evalAt(vec3 p, out vec2 psi) {
   }
 }
 
-// phase -> color wheel (same 6-segment ramp as genPhaseColor).
+// OKLCH (polar OKLab) -> sRGB. Hue follows the complex phase, so equal
+// phase steps are equally perceptible and every phase keeps the same
+// lightness/chroma (no dark-blue / bright-yellow imbalance of the HSB wheel).
+vec3 oklchToSrgb(float L, float C, float h) {
+  vec3 lab = vec3(L, C * cos(h), C * sin(h));
+  vec3 lms = vec3(
+    lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+    lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+    lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+  lms = lms * lms * lms;
+  vec3 lin = vec3(
+     4.0767416621 * lms.x - 3.3077115913 * lms.y + 0.2309699292 * lms.z,
+    -1.2684380046 * lms.x + 2.6097574011 * lms.y - 0.3413193965 * lms.z,
+    -0.0041960863 * lms.x - 0.7034186147 * lms.y + 1.7076147010 * lms.z);
+  lin = clamp(lin, 0.0, 1.0);
+  return mix(lin * 12.92, 1.055 * pow(lin, vec3(1.0 / 2.4)) - 0.055,
+             step(vec3(0.0031308), lin));
+}
+
 vec3 phaseColor(vec2 psi) {
-  float h = atan(psi.y, psi.x) / 6.28318530718;
-  h = h < 0.0 ? h + 1.0 : h;
-  float s = h * 6.0;
-  float i6 = floor(s);
-  float f = s - i6;
-  if (i6 == 0.0) return vec3(1.0, f, 0.0);
-  if (i6 == 1.0) return vec3(1.0 - f, 1.0, 0.0);
-  if (i6 == 2.0) return vec3(0.0, 1.0, f);
-  if (i6 == 3.0) return vec3(0.0, 1.0 - f, 1.0);
-  if (i6 == 4.0) return vec3(f, 0.0, 1.0);
-  return vec3(1.0, 0.0, 1.0 - f);
+  return oklchToSrgb(0.75, 0.17, atan(psi.y, psi.x));
 }
 
 void main() {

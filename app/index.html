@@ -12,10 +12,36 @@
 <canvas id="qmatom_canvas" tabindex="0"></canvas>
 <script type="module">
   import init from './pkg/qmatom.js';
-  init().catch(e => {
-    document.body.innerHTML =
-      '<pre style="color:#f66;padding:1em">wasm init failed: ' + e + '</pre>';
-  });
+
+  // eframes canvas backend sizes the drawing buffer from
+  // ResizeObserver's device-pixel-content-box while mouse events arrive in CSS
+  // pixels. Browsers where that box is not scaled by devicePixelRatio make
+  // input and layout diverge; pin the ratio to 1 there (CSS-pixel canvas).
+  async function consistentDpr() {
+    const probe = document.createElement('canvas');
+    probe.style.cssText = 'position:absolute;width:97px;height:53px;visibility:hidden';
+    document.body.append(probe);
+    const box = await new Promise(res => {
+      const ro = new ResizeObserver(es => {
+        const e = es[0];
+        const dp = e.devicePixelContentBoxSize && e.devicePixelContentBoxSize[0];
+        res(dp ? dp.inlineSize : null);
+      });
+      ro.observe(probe, { box: 'device-pixel-content-box' });
+      setTimeout(() => res(null), 300);
+    });
+    probe.remove();
+    if (box !== null && Math.abs(box - 97 * devicePixelRatio) > 1) {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => 1 });
+    }
+  }
+
+  consistentDpr()
+    .then(() => init())
+    .catch(e => {
+      document.body.innerHTML =
+        '<pre style="color:#f66;padding:1em">wasm init failed: ' + e + '</pre>';
+    });
 </script>
 </body>
 </html>

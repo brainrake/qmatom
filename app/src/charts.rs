@@ -1,7 +1,35 @@
 //! Chart strip: energy levels + L distribution + radial density, drawn with
 //! the egui painter (one implementation for desktop and web).
 
-use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke};
+use eframe::egui::{Align2, Color32, Painter, Pos2, Rect, Stroke};
+/// OKLCH (L in 0..1, C chroma, h in radians) -> sRGB Color32, clamped to sRGB.
+fn oklch(l: f32, c: f32, h: f32) -> Color32 {
+    let (a, b) = (c * h.cos(), c * h.sin());
+    let lms = [
+        l + 0.3963377774 * a + 0.2158037573 * b,
+        l - 0.1055613458 * a - 0.0638541728 * b,
+        l - 0.0894841775 * a - 1.2914855480 * b,
+    ];
+    let lms = lms.map(|v| v * v * v);
+    let lin = [
+        4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2],
+        -1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2],
+        -0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.7076147010 * lms[2],
+    ];
+    let ch = lin.map(|v| {
+        let v = v.clamp(0.0, 1.0);
+        let enc = if v <= 0.0031308 {
+            v * 12.92
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
+        (enc * 255.0).round() as u8
+    });
+    Color32::from_rgb(ch[0], ch[1], ch[2])
+}
+
+const ACCENT: Color32 = Color32::from_rgb(255, 255, 255);
+
 use qmatom_core::model::Model;
 use qmatom_core::wavefn::{hypser, radial_norm, scale_radius};
 
@@ -59,26 +87,35 @@ pub fn energy(painter: &Painter, rect: Rect, m: &Model) {
         let y = rect.top() + (-ymult * expecte) as f32;
         painter.line_segment(
             [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-            Stroke::new(1.0, Color32::RED),
+            Stroke::new(1.0, oklch(0.70, 0.18, 25.0f32.to_radians())),
         );
     }
 }
 
-fn l_data(m: &Model, pad: usize, square: bool) -> Vec<f64> {
-    let ct = 7 * pad;
-    let mut data = vec![0.0f64; ct];
-    let mut mid = ct / 2;
+fn l_data(m: &Model, maxm: i32, pad: usize, square: bool) -> Vec<f64> {
     if square {
-        mid = 1;
+        // four bins for m² = 0, 1, 4, 9
+        let mut data = vec![0.0f64; 4];
+        for bs in m.states.iter() {
+            if bs.l <= maxm && bs.m.abs() <= maxm {
+                let bin = match bs.m.abs() {
+                    0 => 0,
+                    1 => 1,
+                    2 => 2,
+                    _ => 3,
+                };
+                data[bin] += bs.mag_squared();
+            }
+        }
+        return data.into_iter().map(|v| v.sqrt()).collect();
     }
+    let max_bin = maxm as usize;
+    let ct = 2 * max_bin * pad + 1;
+    let mid = max_bin * pad;
+    let mut data = vec![0.0f64; ct];
     for bs in m.states.iter() {
-        if bs.l <= 3 {
-            let bin = if square {
-                (bs.m * bs.m).max(0) as usize
-            } else {
-                bs.m.max(0) as usize
-            };
-            data[mid + bin * pad] += bs.mag_squared();
+        if bs.l <= maxm && bs.m.abs() <= maxm {
+            data[mid + bs.m.max(0) as usize * pad] += bs.mag_squared();
         }
     }
     data.into_iter().map(|v| v.sqrt()).collect()
@@ -86,8 +123,35 @@ fn l_data(m: &Model, pad: usize, square: bool) -> Vec<f64> {
 
 pub fn ldist(painter: &Painter, rect: Rect, m: &Model, square: bool) {
     let pad: usize = if square { 2 } else { 3 };
-    let ct = 7 * pad;
-    let data = l_data(m, pad, square);
+    let data = l_data(m, 3, pad, square);
+    let ct = data.len();
+    if square {
+        // one bar per m² bin (0, 1, 4, 9)
+        let maxsq = data.iter().map(|v| v * v).fold(0.0f64, f64::max);
+        let mult = if maxsq == 0.0 {
+            0.0
+        } else {
+            0.9 * rect.height() as f64 / maxsq.sqrt()
+        };
+        let slot = rect.width() / ct as f32;
+        for (i, v) in data.iter().enumerate() {
+            let h = (mult * v) as f32;
+            let x = rect.left() + slot * (i as f32 + 0.15);
+            let bar = Rect::from_min_size(
+                Pos2::new(x, rect.bottom() - h),
+                eframe::egui::vec2(slot * 0.7, h),
+            );
+            painter.rect_filled(bar, 0, ACCENT);
+            painter.text(
+                Pos2::new(x + slot * 0.35, rect.bottom() - 10.0),
+                Align2::CENTER_CENTER,
+                ["0", "1", "4", "9"][i],
+                eframe::egui::FontId::monospace(9.0),
+                Color32::from_gray(110),
+            );
+        }
+        return;
+    }
     let vw2 = rect.width() * 0.8;
     let mid_x = rect.left() + rect.width() / 2.0;
     let maxsq = data.iter().map(|v| v * v).fold(0.0f64, f64::max);
@@ -102,7 +166,7 @@ pub fn ldist(painter: &Painter, rect: Rect, m: &Model, square: bool) {
         let x = rect.left() + (vw2 * i as f32 / (ct - 1) as f32);
         let y = mid_y - (mult * data[i]) as f32;
         if let Some(q) = prev {
-            painter.line_segment([q, Pos2::new(x, y)], Stroke::new(1.0, Color32::WHITE));
+            painter.line_segment([q, Pos2::new(x, y)], Stroke::new(1.0, ACCENT));
         }
         prev = Some(Pos2::new(x, y));
     }
@@ -136,8 +200,28 @@ pub fn radial(painter: &Painter, rect: Rect, m: &Model) {
         let x = rect.left() + rect.width() * i as f32 / ct as f32;
         let y = mid_y - (mult * data[i]) as f32;
         if let Some(q) = prev {
-            painter.line_segment([q, Pos2::new(x, y)], Stroke::new(1.0, Color32::WHITE));
+            painter.line_segment([q, Pos2::new(x, y)], Stroke::new(1.0, ACCENT));
         }
         prev = Some(Pos2::new(x, y));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l_bins_never_overflow() {
+        let mut m = Model::new();
+        for s in m.states.iter_mut() {
+            if s.n == 4 && s.l == 3 && s.m == 3 {
+                s.set(1.0, 0.0);
+            }
+        }
+        // both layouts must absorb an m=3 state without panicking
+        let lin = l_data(&m, 3, 3, false);
+        let sq = l_data(&m, 3, 2, true);
+        assert!(lin.iter().sum::<f64>() > 0.0);
+        assert!(sq.iter().sum::<f64>() > 0.0);
     }
 }
