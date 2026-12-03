@@ -9,8 +9,7 @@ A rewrite of **Paul Falstad's [Hydrogen Atom Orbital Viewer](https://www.falstad
 Rust + egui application that runs natively and in the browser.
 
 Original: [applet](https://www.falstad.com/qmatom/) ·
-[AtomViewer.java](https://www.falstad.com/qmatom/AtomViewer.java) (also in
-`original/`).
+[vendored `original/AtomViewer.java`](https://github.com/brainrake/qmatom/blob/main/original/AtomViewer.java).
 
 Hydrogen-like orbitals ψₙₗₘ with the original's conventions (Bransden radial
 series, Condon–Shortley phase, tesseral real orbitals), raytraced per pixel
@@ -19,16 +18,6 @@ n = 1…16, orbital combinations, alternate bases (Lx/Ly/cubic-f, sp/sp²/sp³
 hybrids), time evolution, X/Y/Z slicing, mouse orbit/pattern rotation,
 autoscaling, energy / angular-momentum / radial charts, and the phasor
 amplitude editor.
-
-## Layout
-
-```
-app/        egui application (UI + GL renderer)
-core/       physics and state model (qmatom-core)
-shaders/    ray.vert / ray.frag
-original/   Paul Falstad's original AtomViewer.java (reference)
-scripts/    static file server for local development
-```
 
 ## Build and run
 
