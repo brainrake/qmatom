@@ -77,6 +77,8 @@ source are due to **Paul Falstad** — <https://www.falstad.com/qmatom/>
 Box* by Dean Dauger. The original applet and its source are not redistributed
 here; see the link above.
 
+Assisted-by: deepseek/deepseek-v4.1-flash-1017 (omp coding agent).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
