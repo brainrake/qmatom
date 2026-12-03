@@ -12,6 +12,7 @@ uniform float uRhoScale;    // view units -> atomic units (scaleBar/2)
 uniform float uArayX;
 uniform float uArayY;
 uniform float uColorMult;
+uniform vec2 uOffset;
 uniform float uSamples;
 uniform bool uColor;
 uniform bool uSliced;
@@ -109,7 +110,8 @@ vec3 phaseColor(vec2 psi) {
 }
 
 void main() {
-  vec2 uv = (2.0 * gl_FragCoord.xy - uRes) / uRes;
+  vec2 fc = gl_FragCoord.xy - uOffset;
+  vec2 uv = (2.0 * fc - uRes) / uRes;
   float v0x = uv.x * uArayX;
   float v0y = -uv.y * uArayY;
   vec3 dir = v0x * uDirX + v0y * uDirY - uDirZ;

@@ -263,6 +263,7 @@ pub struct Model {
     pub show_l: bool,
     pub show_l2: bool,
     pub show_radial: bool,
+    pub show_components: bool,
     pub speed: f64,
     pub brightness_bar: i32,
     pub resolution: i32,
@@ -335,6 +336,7 @@ impl Model {
             show_l: false,
             show_l2: false,
             show_radial: false,
+            show_components: true,
             speed: 40.0,
             brightness_bar: 240,
             resolution: 300,
@@ -756,6 +758,95 @@ impl Model {
                     f3: ((b + d) * lgcorr * norm) as f32,
                     f4: ((a - c) * lgcorr * norm) as f32,
                 });
+            }
+        }
+        out
+    }
+
+    /// Per-component shader states for the "show components" view: one entry
+    /// per independent wavefunction component (mirrors drawComponentAtoms).
+    pub fn component_states(&self) -> Vec<Vec<ShaderState>> {
+        let mult = self.normmult;
+        // reference: complex components for real single orbitals and
+        // combinations of complex orbitals
+        let complex = matches!(self.view_index, VIEW_REAL | VIEW_COMBO_COMP);
+        let mut out: Vec<Vec<ShaderState>> = Vec::new();
+        for st in self.states.iter() {
+            if st.m == 0 {
+                if st.mag() == 0.0 {
+                    continue;
+                }
+                let norm = radial_norm(st.n, st.l) * spherical_norm(st.l, 0);
+                out.push(vec![ShaderState {
+                    n: st.n as f32,
+                    l: st.l as f32,
+                    m: 0.0,
+                    f1: (st.re * mult * norm) as f32,
+                    f2: 0.0,
+                    f3: (st.im * mult * norm) as f32,
+                    f4: 0.0,
+                }]);
+            } else if st.m > 0 {
+                let neg = self.state(st.n, st.l, -st.m);
+                let m = st.m;
+                let mphase = if m % 2 == 1 { -1.0 } else { 1.0 };
+                let lgcorr = mphase;
+                let norm = radial_norm(st.n, st.l) * spherical_norm(st.l, m);
+                let a = st.re * mult * mphase;
+                let b = st.im * mult * mphase;
+                let c = neg.re * mult;
+                let d = neg.im * mult;
+                if complex {
+                    if st.mag() > 0.0 {
+                        out.push(vec![ShaderState {
+                            n: st.n as f32,
+                            l: st.l as f32,
+                            m: m as f32,
+                            f1: (a * lgcorr * norm) as f32,
+                            f2: (-b * lgcorr * norm) as f32,
+                            f3: (b * lgcorr * norm) as f32,
+                            f4: (a * lgcorr * norm) as f32,
+                        }]);
+                    }
+                    if neg.mag() > 0.0 {
+                        out.push(vec![ShaderState {
+                            n: st.n as f32,
+                            l: st.l as f32,
+                            m: m as f32,
+                            f1: (c * norm) as f32,
+                            f2: (d * norm) as f32,
+                            f3: (d * norm) as f32,
+                            f4: (-c * norm) as f32,
+                        }]);
+                    }
+                } else {
+                    let ca = st.re * mphase + neg.re;
+                    let cb = st.im * mphase + neg.im;
+                    if ca.abs() > 1e-8 || cb.abs() > 1e-8 {
+                        out.push(vec![ShaderState {
+                            n: st.n as f32,
+                            l: st.l as f32,
+                            m: m as f32,
+                            f1: (ca * mult * norm) as f32,
+                            f2: (cb * mult * norm) as f32,
+                            f3: 0.0,
+                            f4: 0.0,
+                        }]);
+                    }
+                    let sa = -st.im * mphase + neg.im;
+                    let sb = st.re * mphase - neg.re;
+                    if sa.abs() > 1e-8 || sb.abs() > 1e-8 {
+                        out.push(vec![ShaderState {
+                            n: st.n as f32,
+                            l: st.l as f32,
+                            m: m as f32,
+                            f1: 0.0,
+                            f2: 0.0,
+                            f3: (sa * mult * norm) as f32,
+                            f4: (sb * mult * norm) as f32,
+                        }]);
+                    }
+                }
             }
         }
         out
@@ -1247,5 +1338,22 @@ mod tests {
         m.n_choice = 0;
         m.orbital_changed();
         assert_eq!((m.n_choice, m.l_choice), (1, 0));
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    use super::*;
+
+    #[test]
+    fn complex_m_negative_has_shader_states() {
+        let mut m = Model::new();
+        m.view_index = VIEW_COMPLEX;
+        m.n_choice = 4;
+        m.l_choice = 3;
+        m.m_choice = -3;
+        m.orbital_changed();
+        println!("shader={} comps={}", m.shader_states().len(), m.component_states().len());
+        assert!(!m.shader_states().is_empty(), "negative-m complex orbital renders nothing");
     }
 }

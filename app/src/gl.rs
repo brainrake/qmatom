@@ -56,7 +56,7 @@ impl GlRenderer {
 
             let names = [
                 "uRes", "uCam", "uDirX", "uDirY", "uDirZ", "uRadius", "uRhoScale",
-                "uArayX", "uArayY", "uColorMult", "uSamples", "uColor", "uSliced",
+                "uArayX", "uArayY", "uColorMult", "uSamples", "uColor", "uSliced", "uOffset",
                 "uSliceAxis", "uSliceVal", "uStateCount", "uStateA", "uStateB",
             ];
             let locs = names
@@ -108,10 +108,78 @@ impl GlRenderer {
     /// Renders one frame; returns top-down RGBA pixels.
     pub fn render(&mut self, gl: &glow::Context, m: &Model, rot: &[f64; 9], w: i32, h: i32) -> &[u8] {
         self.ensure_size(gl, w, h);
+        let states = m.shader_states();
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+            self.draw(gl, m, rot, 0, 0, w, h, &states);
+            gl.read_pixels(
+                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut self.rgba)),
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+        self.flip(w, h)
+    }
+
+    /// Renders one tile per component side by side ("show components").
+    pub fn render_tiles(
+        &mut self,
+        gl: &glow::Context,
+        m: &Model,
+        rot: &[f64; 9],
+        w: i32,
+        h: i32,
+        comps: &[Vec<qmatom_core::model::ShaderState>],
+    ) -> &[u8] {
+        self.ensure_size(gl, w, h);
+        let n = comps.len().max(1) as i32;
+        let tw = (w / n).max(1);
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+            for (i, states) in comps.iter().enumerate() {
+                let x0 = i as i32 * tw;
+                self.draw(gl, m, rot, x0, 0, tw, h, states);
+            }
+            gl.read_pixels(
+                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut self.rgba)),
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+        self.flip(w, h)
+    }
+
+    fn flip(&mut self, w: i32, h: i32) -> &[u8] {
+        // GL rows are bottom-up; flip into a packed top-down buffer.
+        let stride = (w * 4) as usize;
+        let mut out = vec![0u8; self.rgba.len()];
+        for y in 0..h as usize {
+            let src = &self.rgba[y * stride..][..stride];
+            out[(h as usize - 1 - y) * stride..][..stride].copy_from_slice(src);
+        }
+        self.rgba = out;
+        &self.rgba
+    }
+
+    /// One draw call into the FBO viewport (x0, y0, w, h) for the given states.
+    fn draw(
+        &self,
+        gl: &glow::Context,
+        m: &Model,
+        rot: &[f64; 9],
+        x0: i32,
+        y0: i32,
+        w: i32,
+        h: i32,
+        states: &[qmatom_core::model::ShaderState],
+    ) {
         let zoom = if m.slice_sel != SLICE_NONE { ZOOM_SLICED } else { ZOOM };
         let izoom = 1.0 / zoom;
         let bound_view = m.bound_radius() * 2.0 / m.scale_bar as f64;
-        let states = m.shader_states();
         let cam = [
             (VIEW_DIST * rot[2]) as f32,
             (VIEW_DIST * rot[5]) as f32,
@@ -123,12 +191,12 @@ impl GlRenderer {
             [rot[2] as f32, rot[5] as f32, rot[8] as f32],
         );
         unsafe {
-            gl.viewport(0, 0, w, h);
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+            gl.viewport(x0, y0, w, h);
             gl.use_program(Some(self.program));
             gl.bind_vertex_array(Some(self.vao));
             gl.disable(glow::BLEND);
             gl.uniform_2_f32(self.loc("uRes"), w as f32, h as f32);
+            gl.uniform_2_f32(self.loc("uOffset"), x0 as f32, y0 as f32);
             gl.uniform_3_f32(self.loc("uCam"), cam[0], cam[1], cam[2]);
             gl.uniform_3_f32(self.loc("uDirX"), dx[0], dx[1], dx[2]);
             gl.uniform_3_f32(self.loc("uDirY"), dy[0], dy[1], dy[2]);
@@ -153,21 +221,7 @@ impl GlRenderer {
             gl.uniform_4_f32_slice(self.loc("uStateA"), &a);
             gl.uniform_4_f32_slice(self.loc("uStateB"), &b);
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
-            gl.read_pixels(
-                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(Some(&mut self.rgba)),
-            );
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
-        // GL rows are bottom-up; flip into a packed top-down buffer.
-        let stride = (w * 4) as usize;
-        let mut out = vec![0u8; self.rgba.len()];
-        for y in 0..h as usize {
-            let src = &self.rgba[y * stride..][..stride];
-            out[(h as usize - 1 - y) * stride..][..stride].copy_from_slice(src);
-        }
-        self.rgba = out;
-        &self.rgba
     }
 }
 

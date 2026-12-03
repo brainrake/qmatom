@@ -38,6 +38,8 @@ struct Qmatom {
     glr: Option<GlRenderer>,
     gl: Option<gl::Gl>,
     tex: Option<egui::TextureHandle>,
+    grid_w: i32,
+    grid_h: i32,
     now_ms: f64,
 }
 
@@ -58,7 +60,7 @@ impl Qmatom {
         model.orbital_changed();
         let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         rotate(&mut rot, 0.0, -std::f64::consts::FRAC_PI_2);
-        Self { model, rot, glr, gl, tex: None, now_ms: 0.0 }
+        Self { model, rot, glr, gl, tex: None, grid_w: 0, grid_h: 0, now_ms: 0.0 }
     }
 
     fn section_header(ui: &mut egui::Ui, text: &str) {
@@ -225,6 +227,7 @@ impl Qmatom {
             ui.checkbox(&mut self.model.show_l, "L");
             ui.checkbox(&mut self.model.show_l2, "L²");
             ui.checkbox(&mut self.model.show_radial, "Radial");
+            ui.checkbox(&mut self.model.show_components, "Components");
         });
 
         Self::section_header(ui, "Render");
@@ -305,7 +308,18 @@ impl Qmatom {
                 1.0
             };
             let gw = ((gh as f32 * aspect).round() as i32).clamp(4, 2048);
-            let pixels = glr.render(gl, &self.model, &self.rot, gw, gh);
+            self.grid_w = gw;
+            self.grid_h = gh;
+            let comps = if self.model.show_components {
+                self.model.component_states()
+            } else {
+                Vec::new()
+            };
+            let pixels = if comps.len() > 1 {
+                glr.render_tiles(gl, &self.model, &self.rot, gw, gh, &comps)
+            } else {
+                glr.render(gl, &self.model, &self.rot, gw, gh)
+            };
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [gw as usize, gh as usize],
                 pixels,
@@ -321,10 +335,27 @@ impl Qmatom {
                 }
             }
         }
+        // never stretch the raytraced image: fit it by its own aspect
+        let img_rect = if self.grid_w > 0 && self.grid_h > 0 {
+            let ta = self.grid_w as f32 / self.grid_h as f32;
+            if rect.width() / rect.height() > ta {
+                egui::Rect::from_center_size(
+                    rect.center(),
+                    egui::vec2(rect.height() * ta, rect.height()),
+                )
+            } else {
+                egui::Rect::from_center_size(
+                    rect.center(),
+                    egui::vec2(rect.width(), rect.width() / ta),
+                )
+            }
+        } else {
+            rect
+        };
         if let Some(tex) = self.tex.as_ref() {
             ui.painter().image(
                 tex.id(),
-                rect,
+                img_rect,
                 egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                 egui::Color32::WHITE,
             );
@@ -347,11 +378,47 @@ impl Qmatom {
                 MODE_ROTATE_Z => self.model.rotate_pattern_z((d.x + d.y) as f64 / 40.0),
                 MODE_SLICE => {
                     if let Some(pos) = ui.ctx().input(|i| i.pointer.latest_pos()) {
-                        self.move_slice(pos, rect);
+                        self.move_slice(pos, img_rect);
                     }
                 }
                 _ => {}
             }
+        }
+        // axes triad (top right), tilted with the current view rotation
+        if self.model.axes_view {
+            let painter = ui.painter();
+            let o = egui::pos2(rect.right() - 62.0, rect.top() + 30.0);
+            let len = 22.0f32;
+            for (i, name) in ["x", "y", "z"].iter().enumerate() {
+                // rot is column-major: world axis i is column i
+                let vx = self.rot[i] as f32;
+                let vy = self.rot[3 + i] as f32;
+                let p = o + egui::vec2(vx * len, -vy * len);
+                painter.line_segment(
+                    [o, p],
+                    egui::Stroke::new(1.0, egui::Color32::from_gray(170)),
+                );
+                let label_pos = o + egui::vec2(vx * (len + 8.0), -vy * (len + 8.0));
+                painter.text(
+                    label_pos,
+                    egui::Align2::CENTER_CENTER,
+                    name,
+                    egui::FontId::proportional(11.0),
+                    egui::Color32::from_gray(190),
+                );
+            }
+        }
+        // screen width in Bohr radii / nm
+        if self.model.dimensions {
+            let zoom = if self.model.slice_sel != SLICE_NONE { gl::ZOOM_SLICED } else { gl::ZOOM };
+            let a0 = gl::VIEW_DIST * self.model.scale_bar as f64 / zoom;
+            ui.painter().text(
+                egui::pos2(rect.left() + 8.0, rect.bottom() - 6.0),
+                egui::Align2::LEFT_BOTTOM,
+                format!("screen width = {:.2} nm", a0 * 0.0529177),
+                egui::FontId::monospace(10.0),
+                egui::Color32::from_gray(140),
+            );
         }
         // status line
         ui.painter().text(
@@ -417,6 +484,7 @@ impl Qmatom {
             pa.y.partial_cmp(&pb.y).unwrap().then(pa.x.partial_cmp(&pb.x).unwrap())
         });
         let mut clicked = None;
+        let mut dragged: Option<(usize, f64, f64)> = None;
         let mut current_y = f64::NAN;
         let mut idx = 0;
         while idx < order.len() {
@@ -455,8 +523,18 @@ impl Qmatom {
                     };
                     let (rect, resp) = ui.allocate_exact_size(
                         egui::vec2(18.0, 18.0),
-                        egui::Sense::click(),
+                        egui::Sense::click_and_drag(),
                     );
+                    let tip = match p.state {
+                        PhasorState::Basis(b) => {
+                            let st = &self.model.states[b];
+                            format!("n = {}, l = {}, m = {}", st.n, st.l, st.m)
+                        }
+                        PhasorState::Derived { basis, idx } => {
+                            self.model.bases[basis].alt_states[idx].text.clone()
+                        }
+                    };
+                    let resp = resp.on_hover_text(tip);
                     let painter = ui.painter();
                     let c = rect.center();
                     let r = 8.0;
@@ -493,19 +571,32 @@ impl Qmatom {
                     };
                     painter.line_segment([c, tip], egui::Stroke::new(1.2, col));
                     painter.circle_filled(tip, 1.2, col);
-                    if resp.clicked() {
+                    if resp.clicked() || resp.drag_started() {
                         clicked = Some(i);
+                    }
+                    if (resp.clicked() || resp.dragged())
+                        && let Some(pos) = ui.ctx().input(|i| i.pointer.interact_pos())
+                    {
+                        let fx = ((pos.x - rect.left()) / rect.width()) as f64;
+                        let fy = ((pos.y - rect.top()) / rect.height()) as f64;
+                        dragged = Some((i, p.x + fx * p.w, p.y + fy * p.h));
                     }
                 }
             });
         }
-        if let Some(i) = clicked {
+        if let Some((i, mx, my)) = dragged {
             self.model.selected_phasor = Some(i);
             self.model.selected_state = Some(match self.model.phasors[i].state {
                 PhasorState::Basis(idx) => Sel::Basis(idx),
                 PhasorState::Derived { basis, idx } => Sel::Derived { basis, idx },
             });
-            self.model.edit_mag_click();
+            self.model.edit_mag(mx, my);
+        } else if let Some(i) = clicked {
+            self.model.selected_phasor = Some(i);
+            self.model.selected_state = Some(match self.model.phasors[i].state {
+                PhasorState::Basis(idx) => Sel::Basis(idx),
+                PhasorState::Derived { basis, idx } => Sel::Derived { basis, idx },
+            });
         }
     }
 }
