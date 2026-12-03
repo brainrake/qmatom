@@ -1,5 +1,7 @@
 # qmatom
 
+**Live:** <https://brainrake.github.io/qmatom/>
+
 A modern rewrite of **Paul Falstad's Hydrogen Atom Orbital Viewer** — a Java
 applet that raytraces hydrogenic wavefunctions in 3-D.
 
