@@ -6,3 +6,5 @@ web/node_modules/
 
 !docs/
 !docs/*.webp
+
+/result
