@@ -193,59 +193,47 @@ impl Qmatom {
         });
 
         Self::section_header(ui, "Render");
-        ui.spacing_mut().slider_width = ui.available_width() - 96.0;
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(80.0, 18.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| { ui.label("Speed"); },
-            );
-            ui.add(egui::Slider::new(&mut self.model.speed, 1.0..=180.0).show_value(false));
-        });
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(80.0, 18.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| { ui.label("Brightness"); },
-            );
-            let mut bar = self.model.brightness_bar;
-            if ui
-                .add(egui::Slider::new(&mut bar, 1..=4000).show_value(false))
-                .changed()
-                && self.model.best_brightness != 0.0
-            {
-                self.model.user_bright_mult =
-                    (bar as f64 / 100.0).exp() / self.model.best_brightness;
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(80.0, 18.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| { ui.label("Resolution"); },
-            );
-            if ui
-                .add(egui::Slider::new(&mut self.model.resolution, 20..=300).show_value(false))
-                .changed()
-            {
-                self.model.resolution &= !1;
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
-                egui::vec2(80.0, 18.0),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| { ui.label("Scale"); },
-            );
-            let mut scale = self.model.scale_bar;
-            if ui
-                .add(egui::Slider::new(&mut scale, 5..=1620).show_value(false))
-                .changed()
-            {
-                self.model.scale_bar = scale;
-                self.model.manual_scale = true;
-            }
-        });
+        ui.spacing_mut().slider_width = (ui.available_width() - 96.0).max(80.0);
+        egui::Grid::new("render_settings")
+            .num_columns(2)
+            .spacing([8.0, 4.0])
+            .show(ui, |ui| {
+                ui.label("Speed");
+                ui.add(egui::Slider::new(&mut self.model.speed, 1.0..=180.0).show_value(false));
+                ui.end_row();
+
+                ui.label("Brightness");
+                let mut bar = self.model.brightness_bar;
+                if ui
+                    .add(egui::Slider::new(&mut bar, 1..=4000).show_value(false))
+                    .changed()
+                    && self.model.best_brightness != 0.0
+                {
+                    self.model.user_bright_mult =
+                        (bar as f64 / 100.0).exp() / self.model.best_brightness;
+                }
+                ui.end_row();
+
+                ui.label("Resolution");
+                if ui
+                    .add(egui::Slider::new(&mut self.model.resolution, 20..=300).show_value(false))
+                    .changed()
+                {
+                    self.model.resolution &= !1;
+                }
+                ui.end_row();
+
+                ui.label("Scale");
+                let mut scale = self.model.scale_bar;
+                if ui
+                    .add(egui::Slider::new(&mut scale, 5..=1620).show_value(false))
+                    .changed()
+                {
+                    self.model.scale_bar = scale;
+                    self.model.manual_scale = true;
+                }
+                ui.end_row();
+            });
 
         Self::section_header(ui, "Actions");
         ui.horizontal(|ui| {
@@ -459,20 +447,37 @@ impl eframe::App for Qmatom {
                     let r = |x: f32| {
                         egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height()))
                     };
+                    let label = |rect: egui::Rect, text: &str| {
+                        painter.text(
+                            rect.left_top() + egui::vec2(5.0, 8.0),
+                            egui::Align2::LEFT_TOP,
+                            text,
+                            egui::FontId::monospace(10.0),
+                            egui::Color32::from_gray(130),
+                        );
+                    };
                     if self.model.show_energy {
-                        charts::energy(&painter, r(x), &self.model);
+                        let rect = r(x);
+                        charts::energy(&painter, rect, &self.model);
+                        label(rect, "ENERGY  E / RYDBERG");
                         x += w;
                     }
                     if self.model.show_l {
-                        charts::ldist(&painter, r(x), &self.model, false);
+                        let rect = r(x);
+                        charts::ldist(&painter, rect, &self.model, false);
+                        label(rect, "ANGULAR MOMENTUM L");
                         x += w;
                     }
                     if self.model.show_l2 {
-                        charts::ldist(&painter, r(x), &self.model, true);
+                        let rect = r(x);
+                        charts::ldist(&painter, rect, &self.model, true);
+                        label(rect, "L²  BY  m²");
                         x += w;
                     }
                     if self.model.show_radial {
-                        charts::radial(&painter, r(x), &self.model);
+                        let rect = r(x);
+                        charts::radial(&painter, rect, &self.model);
+                        label(rect, "RADIAL  |R|² r²");
                     }
                 });
         }
