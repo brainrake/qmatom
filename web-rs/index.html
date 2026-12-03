@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hydrogen Atom Orbital Viewer — qmatom</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; padding: 0; background: #060608; color: #d6d6dc;
+               font: 12px/1.3 ui-monospace, "SFMono-Regular", Menlo, monospace;
+               overflow: hidden; }
+  #app { position: absolute; inset: 0; display: flex; flex-direction: column; }
+
+  .topbar { display: flex; flex-wrap: wrap; align-items: center;
+            background: #0d0d11; border-bottom: 1px solid #222228; }
+  .tb-group { display: flex; align-items: center; gap: 6px; padding: 4px 10px;
+              border-right: 1px solid #1e1e24; }
+  .tb-group:last-child { border-right: none; }
+  .g-label { color: #5a5a66; font-size: 10px; letter-spacing: .08em;
+             text-transform: uppercase; margin-right: 2px; }
+
+  select, button { background: #16161c; color: #d6d6dc; border: 1px solid #2c2c34;
+                   padding: 3px 6px; border-radius: 3px; font: inherit; }
+  select:hover, button:hover { border-color: #4a4a56; background: #1c1c24; }
+  button:active { background: #22222c; }
+  select:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 1px solid #4a8; outline-offset: 1px; }
+
+  .topbar label { color: #9ab; display: inline-flex; align-items: center;
+                  gap: 4px; cursor: pointer; user-select: none; }
+  input[type=checkbox] { accent-color: #3a7; margin: 0; }
+
+  .viewwrap { flex: 1 1 auto; display: flex; min-height: 120px; }
+  .view3d { flex: 1 1 auto; position: relative; background: #000; }
+  canvas#gl3d { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas#ov3d  { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .phasorwrap { width: 214px; flex: 0 0 auto; background: #0a0a0e;
+                border-left: 1px solid #222228; padding: 4px 6px; }
+  .phasorwrap h2 { font-size: 11px; color: #6cb; margin: 2px 0 6px;
+                   font-weight: 600; letter-spacing: .04em; }
+  canvas#phasors { width: 200px; display: block; }
+
+  .charts { border-top: 1px solid #222228; background: #0a0a0e;
+            display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; }
+  .charts canvas { width: 40%; height: 88px; background: #000; }
+
+  #status { color: #777; position: absolute; right: 8px; bottom: 6px;
+            font-size: 10px; text-align: right; white-space: pre;
+            pointer-events: none; }
+
+  .bottom { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 14px;
+            align-items: center; padding: 5px 10px; background: #0d0d11;
+            border-top: 1px solid #222228; }
+  .slider { display: flex; align-items: center; gap: 8px; }
+  .slider label { width: 72px; color: #8a9; }
+  input[type=range] { width: 110px; accent-color: #3a7; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+  import init from './pkg/qmatom.js';
+  init().catch(e => {
+    document.body.innerHTML =
+      '<pre style="color:#f66;padding:1em">wasm init failed: ' + e + '</pre>';
+  });
+</script>
+</body>
+</html>

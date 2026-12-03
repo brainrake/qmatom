@@ -1,0 +1,13 @@
+[package]
+name = "qmatom-native"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "qmatom"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.2.2"
+image = "0.25.1"
+qmatom-core = { path = "../core" }
