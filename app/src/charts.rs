@@ -155,10 +155,17 @@ pub fn ldist(painter: &Painter, rect: Rect, m: &Model, square: bool) {
     let vw2 = rect.width() * 0.8;
     let mid_x = rect.left() + rect.width() / 2.0;
     let maxsq = data.iter().map(|v| v * v).fold(0.0f64, f64::max);
-    let mult = if maxsq == 0.0 { 0.0 } else { 0.9 * rect.height() as f64 / maxsq.sqrt() };
+    let mult = if maxsq == 0.0 {
+        0.0
+    } else {
+        0.9 * rect.height() as f64 / maxsq.sqrt()
+    };
     let mid_y = rect.center().y + rect.height() * 0.45;
     painter.line_segment(
-        [Pos2::new(mid_x, rect.top()), Pos2::new(mid_x, rect.bottom())],
+        [
+            Pos2::new(mid_x, rect.top()),
+            Pos2::new(mid_x, rect.bottom()),
+        ],
         Stroke::new(1.0, Color32::from_gray(90)),
     );
     let mut prev: Option<Pos2> = None;
@@ -194,7 +201,11 @@ pub fn radial(painter: &Painter, rect: Rect, m: &Model) {
         max = max.max(data[i]);
     }
     let mid_y = rect.center().y + rect.height() * 0.45;
-    let mult = if max == 0.0 { 0.0 } else { 0.9 * rect.height() as f64 / max };
+    let mult = if max == 0.0 {
+        0.0
+    } else {
+        0.9 * rect.height() as f64 / max
+    };
     let mut prev: Option<Pos2> = None;
     for i in 0..ct {
         let x = rect.left() + rect.width() * i as f32 / ct as f32;

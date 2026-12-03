@@ -8,15 +8,23 @@ use eframe::egui;
 use egui::containers::{CentralPanel, ComboBox, Panel};
 use gl::GlRenderer;
 use qmatom_core::model::{
-    Model, PhasorState, Sel, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z,
-    MODE_SLICE, SLICE_NONE, VIEW_COMPLEX, VIEW_NAMES,
+    MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z, MODE_SLICE, Model, PhasorState,
+    SLICE_NONE, Sel, VIEW_COMPLEX, VIEW_NAMES,
 };
 
 fn rotate(rot: &mut [f64; 9], a1: f64, a2: f64) {
     let (r1c, r1s) = (a1.cos(), a1.sin());
     let (r2c, r2s) = (a2.cos(), a2.sin());
     let m2 = [
-        r1c, -r1s * r2s, r2c * r1s, 0.0, r2c, r2s, -r1s, -r1c * r2s, r1c * r2c,
+        r1c,
+        -r1s * r2s,
+        r2c * r1s,
+        0.0,
+        r2c,
+        r2s,
+        -r1s,
+        -r1c * r2s,
+        r1c * r2c,
     ];
     let m1 = *rot;
     let mut r = [0.0f64; 9];
@@ -51,7 +59,8 @@ impl Qmatom {
             log::warn!("no glow context; the view will stay black");
         }
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
-        cc.egui_ctx.options_mut(|o| o.theme_preference = egui::ThemePreference::Dark);
+        cc.egui_ctx
+            .options_mut(|o| o.theme_preference = egui::ThemePreference::Dark);
         cc.egui_ctx.style_mut_of(egui::Theme::Dark, |st| {
             st.spacing.item_spacing = egui::vec2(6.0, 5.0);
             st.spacing.button_padding = egui::vec2(6.0, 3.0);
@@ -60,7 +69,16 @@ impl Qmatom {
         model.orbital_changed();
         let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         rotate(&mut rot, 0.0, -std::f64::consts::FRAC_PI_2);
-        Self { model, rot, glr, gl, tex: None, grid_w: 0, grid_h: 0, now_ms: 0.0 }
+        Self {
+            model,
+            rot,
+            glr,
+            gl,
+            tex: None,
+            grid_w: 0,
+            grid_h: 0,
+            now_ms: 0.0,
+        }
     }
 
     fn section_header(ui: &mut egui::Ui, text: &str) {
@@ -329,10 +347,8 @@ impl Qmatom {
             } else {
                 glr.render(gl, &self.model, &self.rot, gw, gh)
             };
-            let image = egui::ColorImage::from_rgba_unmultiplied(
-                [gw as usize, gh as usize],
-                pixels,
-            );
+            let image =
+                egui::ColorImage::from_rgba_unmultiplied([gw as usize, gh as usize], pixels);
             match self.tex.as_mut() {
                 Some(t) => t.set(image, egui::TextureOptions::LINEAR),
                 None => {
@@ -378,12 +394,12 @@ impl Qmatom {
                     (d.x as f64 / 40.0).clamp(-1.5, 1.5),
                     -(d.y as f64 / 40.0).clamp(-1.5, 1.5),
                 ),
-                MODE_ROTATE_X => {
-                    self.model.rotate_pattern_xy((d.x + d.y) as f64 / 40.0, true)
-                }
-                MODE_ROTATE_Y => {
-                    self.model.rotate_pattern_xy((d.x + d.y) as f64 / 40.0, false)
-                }
+                MODE_ROTATE_X => self
+                    .model
+                    .rotate_pattern_xy((d.x + d.y) as f64 / 40.0, true),
+                MODE_ROTATE_Y => self
+                    .model
+                    .rotate_pattern_xy((d.x + d.y) as f64 / 40.0, false),
                 MODE_ROTATE_Z => self.model.rotate_pattern_z((d.x + d.y) as f64 / 40.0),
                 MODE_SLICE => {
                     if let Some(pos) = ui.ctx().input(|i| i.pointer.latest_pos()) {
@@ -419,7 +435,11 @@ impl Qmatom {
         }
         // screen width in Bohr radii / nm
         if self.model.dimensions {
-            let zoom = if self.model.slice_sel != SLICE_NONE { gl::ZOOM_SLICED } else { gl::ZOOM };
+            let zoom = if self.model.slice_sel != SLICE_NONE {
+                gl::ZOOM_SLICED
+            } else {
+                gl::ZOOM
+            };
             let a0 = gl::VIEW_DIST * self.model.scale_bar as f64 / zoom;
             ui.painter().text(
                 egui::pos2(rect.left() + 8.0, rect.bottom() - 6.0),
@@ -435,8 +455,11 @@ impl Qmatom {
             egui::Align2::RIGHT_BOTTOM,
             format!(
                 "n={} l={} m={}   scale={}  bright={}",
-                self.model.n_choice, self.model.l_choice, self.model.m_choice,
-                self.model.scale_bar, self.model.brightness_bar
+                self.model.n_choice,
+                self.model.l_choice,
+                self.model.m_choice,
+                self.model.scale_bar,
+                self.model.brightness_bar
             ),
             egui::FontId::monospace(10.0),
             egui::Color32::from_gray(120),
@@ -444,12 +467,13 @@ impl Qmatom {
     }
 
     fn move_slice(&mut self, pos: egui::Pos2, rect: egui::Rect) {
-        let (x, y) = (
-            (pos.x - rect.left()) as f64,
-            (pos.y - rect.top()) as f64,
-        );
+        let (x, y) = ((pos.x - rect.left()) as f64, (pos.y - rect.top()) as f64);
         let (vw, vh) = (rect.width() as f64, rect.height() as f64);
-        let zoom = if self.model.slice_sel != SLICE_NONE { gl::ZOOM_SLICED } else { gl::ZOOM };
+        let zoom = if self.model.slice_sel != SLICE_NONE {
+            gl::ZOOM_SLICED
+        } else {
+            gl::ZOOM
+        };
         let mut scalex = vw * zoom / 2.0;
         let mut scaley = vh * zoom / 2.0;
         let aratio = vw / vh;
@@ -490,7 +514,9 @@ impl Qmatom {
         let mut order: Vec<usize> = (0..self.model.phasors.len()).collect();
         order.sort_by(|&a, &b| {
             let (pa, pb) = (&self.model.phasors[a], &self.model.phasors[b]);
-            pa.y.partial_cmp(&pb.y).unwrap().then(pa.x.partial_cmp(&pb.x).unwrap())
+            pa.y.partial_cmp(&pb.y)
+                .unwrap()
+                .then(pa.x.partial_cmp(&pb.x).unwrap())
         });
         let mut clicked = None;
         let mut dragged: Option<(usize, f64, f64)> = None;
@@ -530,10 +556,8 @@ impl Qmatom {
                             (d.re, d.im, d.mag())
                         }
                     };
-                    let (rect, resp) = ui.allocate_exact_size(
-                        egui::vec2(18.0, 18.0),
-                        egui::Sense::click_and_drag(),
-                    );
+                    let (rect, resp) = ui
+                        .allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::click_and_drag());
                     let tip = match p.state {
                         PhasorState::Basis(b) => {
                             let st = &self.model.states[b];
@@ -556,13 +580,17 @@ impl Qmatom {
                                 egui::FontId::proportional(12.0),
                                 color,
                             );
-                            let at = pos + egui::vec2(14.0, 6.0);
+                            // above-right of the cursor, kept on screen
+                            let screen = ui.ctx().content_rect();
+                            let mut at = egui::pos2(pos.x + 14.0, pos.y - galley.size().y - 10.0);
+                            if at.x + galley.size().x + 6.0 > screen.right() {
+                                at.x = pos.x - galley.size().x - 12.0;
+                            }
+                            if at.y < screen.top() + 4.0 {
+                                at.y = pos.y + 16.0;
+                            }
                             let bg = egui::Rect::from_min_size(at, galley.size()).expand(4.0);
-                            painter.rect_filled(
-                                bg,
-                                4.0,
-                                egui::Color32::from_black_alpha(230),
-                            );
+                            painter.rect_filled(bg, 4.0, egui::Color32::from_black_alpha(230));
                             painter.galley(at, galley, color);
                         }
                     }
@@ -572,10 +600,7 @@ impl Qmatom {
                     painter.circle_stroke(
                         c,
                         r,
-                        egui::Stroke::new(
-                            1.0,
-                            egui::Color32::from_gray(90),
-                        ),
+                        egui::Stroke::new(1.0, egui::Color32::from_gray(90)),
                     );
                     painter.line_segment(
                         [egui::pos2(c.x - r, c.y), egui::pos2(c.x + r, c.y)],
@@ -586,15 +611,8 @@ impl Qmatom {
                         egui::Stroke::new(0.5, egui::Color32::from_gray(45)),
                     );
                     let len = (mag.max(0.0) as f32).min(1.0) * (r - 1.0);
-                    let scale = if mag > 1e-9 {
-                        len / mag as f32
-                    } else {
-                        0.0
-                    };
-                    let tip = egui::pos2(
-                        c.x + re as f32 * scale,
-                        c.y - im as f32 * scale,
-                    );
+                    let scale = if mag > 1e-9 { len / mag as f32 } else { 0.0 };
+                    let tip = egui::pos2(c.x + re as f32 * scale, c.y - im as f32 * scale);
                     let col = if self.model.selected_phasor == Some(i) {
                         egui::Color32::YELLOW
                     } else {
@@ -638,7 +656,11 @@ impl eframe::App for Qmatom {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time) * 1000.0;
-        let dt = if self.now_ms == 0.0 { 16.0 } else { now - self.now_ms };
+        let dt = if self.now_ms == 0.0 {
+            16.0
+        } else {
+            now - self.now_ms
+        };
         self.now_ms = now;
         self.model.update(now);
         if !self.model.stopped {
@@ -654,57 +676,62 @@ impl eframe::App for Qmatom {
             .show(ui, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| self.sidebar(ui));
             });
-        if self.model.show_energy || self.model.show_l || self.model.show_l2 || self.model.show_radial {
-            Panel::bottom("charts")
-                .exact_size(88.0)
-                .show(ui, |ui| {
-                    let which = [
-                        self.model.show_energy,
-                        self.model.show_l,
-                        self.model.show_l2,
-                        self.model.show_radial,
-                    ];
-                    let n = which.iter().filter(|b| **b).count().max(1) as f32;
-                    let rect = ui.available_rect_before_wrap();
-                    let w = rect.width() / n;
-                    let painter = ui.painter().clone();
-                    let mut x = rect.left();
-                    let r = |x: f32| {
-                        egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height()))
-                    };
-                    let label = |rect: egui::Rect, text: &str| {
-                        painter.text(
-                            rect.left_top() + egui::vec2(5.0, 8.0),
-                            egui::Align2::LEFT_TOP,
-                            text,
-                            egui::FontId::monospace(10.0),
-                            egui::Color32::from_gray(130),
-                        );
-                    };
-                    if self.model.show_energy {
-                        let rect = r(x);
-                        charts::energy(&painter, rect, &self.model);
-                        label(rect, "ENERGY  E / RYDBERG");
-                        x += w;
-                    }
-                    if self.model.show_l {
-                        let rect = r(x);
-                        charts::ldist(&painter, rect, &self.model, false);
-                        label(rect, "ANGULAR MOMENTUM L");
-                        x += w;
-                    }
-                    if self.model.show_l2 {
-                        let rect = r(x);
-                        charts::ldist(&painter, rect, &self.model, true);
-                        label(rect, "L²  BY  m²");
-                        x += w;
-                    }
-                    if self.model.show_radial {
-                        let rect = r(x);
-                        charts::radial(&painter, rect, &self.model);
-                        label(rect, "RADIAL  |R|² r²");
-                    }
-                });
+        if self.model.show_energy
+            || self.model.show_l
+            || self.model.show_l2
+            || self.model.show_radial
+        {
+            Panel::bottom("charts").exact_size(88.0).show(ui, |ui| {
+                let which = [
+                    self.model.show_energy,
+                    self.model.show_l,
+                    self.model.show_l2,
+                    self.model.show_radial,
+                ];
+                let n = which.iter().filter(|b| **b).count().max(1) as f32;
+                let rect = ui.available_rect_before_wrap();
+                let w = rect.width() / n;
+                let painter = ui.painter().clone();
+                let mut x = rect.left();
+                let r = |x: f32| {
+                    egui::Rect::from_min_size(
+                        egui::pos2(x, rect.top()),
+                        egui::vec2(w, rect.height()),
+                    )
+                };
+                let label = |rect: egui::Rect, text: &str| {
+                    painter.text(
+                        rect.left_top() + egui::vec2(5.0, 8.0),
+                        egui::Align2::LEFT_TOP,
+                        text,
+                        egui::FontId::monospace(10.0),
+                        egui::Color32::from_gray(130),
+                    );
+                };
+                if self.model.show_energy {
+                    let rect = r(x);
+                    charts::energy(&painter, rect, &self.model);
+                    label(rect, "ENERGY  E / RYDBERG");
+                    x += w;
+                }
+                if self.model.show_l {
+                    let rect = r(x);
+                    charts::ldist(&painter, rect, &self.model, false);
+                    label(rect, "ANGULAR MOMENTUM L");
+                    x += w;
+                }
+                if self.model.show_l2 {
+                    let rect = r(x);
+                    charts::ldist(&painter, rect, &self.model, true);
+                    label(rect, "L²  BY  m²");
+                    x += w;
+                }
+                if self.model.show_radial {
+                    let rect = r(x);
+                    charts::radial(&painter, rect, &self.model);
+                    label(rect, "RADIAL  |R|² r²");
+                }
+            });
         }
         CentralPanel::default()
             .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
@@ -714,17 +741,17 @@ impl eframe::App for Qmatom {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-        env_logger::init();
-        let options = eframe::NativeOptions {
-            renderer: eframe::Renderer::Glow,
-            viewport: egui::ViewportBuilder::default().with_inner_size([1120.0, 760.0]),
-            ..Default::default()
-        };
-        eframe::run_native(
-            "qmatom",
-            options,
-            Box::new(|cc| Ok(Box::new(Qmatom::new(cc)))),
-        )
+    env_logger::init();
+    let options = eframe::NativeOptions {
+        renderer: eframe::Renderer::Glow,
+        viewport: egui::ViewportBuilder::default().with_inner_size([1120.0, 760.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "qmatom",
+        options,
+        Box::new(|cc| Ok(Box::new(Qmatom::new(cc)))),
+    )
     .expect("failed to start qmatom");
 }
 
@@ -745,6 +772,10 @@ pub async fn start() -> Result<(), wasm_bindgen::JsValue> {
         .dyn_into::<web_sys::HtmlCanvasElement>()?;
     let options = eframe::WebOptions::default();
     eframe::WebRunner::new()
-        .start(canvas, options, Box::new(|cc| Ok(Box::new(Qmatom::new(cc)))))
+        .start(
+            canvas,
+            options,
+            Box::new(|cc| Ok(Box::new(Qmatom::new(cc)))),
+        )
         .await
 }

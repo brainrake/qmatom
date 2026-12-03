@@ -59,6 +59,13 @@ python3 scripts/serve.py app 8734   # http://127.0.0.1:8734/
 cargo test -p qmatom-core -p qmatom
 ```
 
+**Lint and format:**
+
+```sh
+cargo fmt --all
+cargo clippy -p qmatom-core -p qmatom --all-targets
+```
+
 `.github/workflows/pages.yml` deploys the wasm build to GitHub Pages on every
 push to `main`.
 

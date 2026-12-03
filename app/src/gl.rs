@@ -55,9 +55,25 @@ impl GlRenderer {
             gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, 0, 0);
 
             let names = [
-                "uRes", "uCam", "uDirX", "uDirY", "uDirZ", "uRadius", "uRhoScale",
-                "uArayX", "uArayY", "uColorMult", "uSamples", "uColor", "uSliced", "uOffset",
-                "uSliceAxis", "uSliceVal", "uStateCount", "uStateA", "uStateB",
+                "uRes",
+                "uCam",
+                "uDirX",
+                "uDirY",
+                "uDirZ",
+                "uRadius",
+                "uRhoScale",
+                "uArayX",
+                "uArayY",
+                "uColorMult",
+                "uSamples",
+                "uColor",
+                "uSliced",
+                "uOffset",
+                "uSliceAxis",
+                "uSliceVal",
+                "uStateCount",
+                "uStateA",
+                "uStateB",
             ];
             let locs = names
                 .iter()
@@ -77,7 +93,10 @@ impl GlRenderer {
     }
 
     fn loc(&self, name: &str) -> Option<&glow::UniformLocation> {
-        self.locs.iter().find(|(n, _)| *n == name).and_then(|(_, l)| l.as_ref())
+        self.locs
+            .iter()
+            .find(|(n, _)| *n == name)
+            .and_then(|(_, l)| l.as_ref())
     }
 
     fn ensure_size(&mut self, gl: &glow::Context, w: i32, h: i32) {
@@ -89,15 +108,33 @@ impl GlRenderer {
         unsafe {
             gl.bind_texture(glow::TEXTURE_2D, Some(self.tex));
             gl.tex_image_2d(
-                glow::TEXTURE_2D, 0, glow::RGBA as i32, w, h, 0,
-                glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None),
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA as i32,
+                w,
+                h,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
             );
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MIN_FILTER,
+                glow::LINEAR as i32,
+            );
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_MAG_FILTER,
+                glow::LINEAR as i32,
+            );
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
             gl.framebuffer_texture_2d(
-                glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D,
-                Some(self.tex), 0,
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(self.tex),
+                0,
             );
             if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
                 log::error!("fbo incomplete");
@@ -106,7 +143,14 @@ impl GlRenderer {
     }
 
     /// Renders one frame; returns top-down RGBA pixels.
-    pub fn render(&mut self, gl: &glow::Context, m: &Model, rot: &[f64; 9], w: i32, h: i32) -> &[u8] {
+    pub fn render(
+        &mut self,
+        gl: &glow::Context,
+        m: &Model,
+        rot: &[f64; 9],
+        w: i32,
+        h: i32,
+    ) -> &[u8] {
         self.ensure_size(gl, w, h);
         let states = m.shader_states();
         unsafe {
@@ -115,7 +159,12 @@ impl GlRenderer {
             gl.clear(glow::COLOR_BUFFER_BIT);
             self.draw(gl, m, rot, 0, 0, w, h, &states);
             gl.read_pixels(
-                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
+                0,
+                0,
+                w,
+                h,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
                 glow::PixelPackData::Slice(Some(&mut self.rgba)),
             );
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -145,7 +194,12 @@ impl GlRenderer {
                 self.draw(gl, m, rot, x0, 0, tw, h, states);
             }
             gl.read_pixels(
-                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
+                0,
+                0,
+                w,
+                h,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
                 glow::PixelPackData::Slice(Some(&mut self.rgba)),
             );
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -180,7 +234,12 @@ impl GlRenderer {
                 self.draw(gl, m, rot, i as i32 * tw, 0, tw, strip, cs);
             }
             gl.read_pixels(
-                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
+                0,
+                0,
+                w,
+                h,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
                 glow::PixelPackData::Slice(Some(&mut self.rgba)),
             );
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -212,7 +271,11 @@ impl GlRenderer {
         h: i32,
         states: &[qmatom_core::model::ShaderState],
     ) {
-        let zoom = if m.slice_sel != SLICE_NONE { ZOOM_SLICED } else { ZOOM };
+        let zoom = if m.slice_sel != SLICE_NONE {
+            ZOOM_SLICED
+        } else {
+            ZOOM
+        };
         let izoom = 1.0 / zoom;
         let bound_view = m.bound_radius() * 2.0 / m.scale_bar as f64;
         let cam = [
@@ -253,8 +316,13 @@ impl GlRenderer {
             let mut a = [0f32; 48 * 4];
             let mut b = [0f32; 48 * 4];
             for (i, s) in states.iter().take(48).enumerate() {
-                a[i * 4] = s.n; a[i * 4 + 1] = s.l; a[i * 4 + 2] = s.m; a[i * 4 + 3] = s.f1;
-                b[i * 4] = s.f2; b[i * 4 + 1] = s.f3; b[i * 4 + 2] = s.f4;
+                a[i * 4] = s.n;
+                a[i * 4 + 1] = s.l;
+                a[i * 4 + 2] = s.m;
+                a[i * 4 + 3] = s.f1;
+                b[i * 4] = s.f2;
+                b[i * 4 + 1] = s.f3;
+                b[i * 4 + 2] = s.f4;
             }
             gl.uniform_4_f32_slice(self.loc("uStateA"), &a);
             gl.uniform_4_f32_slice(self.loc("uStateB"), &b);

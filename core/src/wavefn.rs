@@ -54,8 +54,7 @@ pub fn plgndr(l: i32, m: i32, x: f64) -> f64 {
     }
     let mut pll = 0.0;
     for ll in (m + 2)..=l {
-        pll = (x * (2 * ll - 1) as f64 * pmmp1 - (ll + m - 1) as f64 * pmm)
-            / (ll - m) as f64;
+        pll = (x * (2 * ll - 1) as f64 * pmmp1 - (ll + m - 1) as f64 * pmm) / (ll - m) as f64;
         pmm = pmmp1;
         pmmp1 = pll;
     }
@@ -146,7 +145,11 @@ mod tests {
         close(plgndr(2, 2, 0.5), 2.25, 1e-12);
         close(plgndr(3, 2, 0.5), 5.625, 1e-12);
         close(plgndr(2, 0, 0.5), -0.125, 1e-12);
-        close(plgndr(3, 0, 0.25), (5.0 * 0.25f64.powi(3) - 3.0 * 0.25) / 2.0, 1e-12);
+        close(
+            plgndr(3, 0, 0.25),
+            (5.0 * 0.25f64.powi(3) - 3.0 * 0.25) / 2.0,
+            1e-12,
+        );
     }
 
     #[test]
@@ -154,7 +157,11 @@ mod tests {
         close(hypser(0.0, 2.0, 3.7), 1.0, 1e-15);
         // M(-2; c; z) = 1 - 2z/c + z^2/(c(c+1))
         let (c, z) = (4.0, 0.7);
-        close(hypser(-2.0, c, z), 1.0 - 2.0 * z / c + z * z / (c * (c + 1.0)), 1e-12);
+        close(
+            hypser(-2.0, c, z),
+            1.0 - 2.0 * z / c + z * z / (c * (c + 1.0)),
+            1e-12,
+        );
     }
 
     #[test]

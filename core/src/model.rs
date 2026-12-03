@@ -368,7 +368,13 @@ impl Model {
         let count = (maxn * (maxn + 1) * (2 * maxn + 1) / 6) as usize;
         let (mut n, mut l, mut m) = (1, 0, 0);
         for _ in 0..count {
-            self.states.push(BasisState { n, l, m, re: 0.0, im: 0.0 });
+            self.states.push(BasisState {
+                n,
+                l,
+                m,
+                re: 0.0,
+                im: 0.0,
+            });
             if m < l {
                 m += 1;
             } else {
@@ -404,7 +410,13 @@ impl Model {
 
     fn setup_real_basis(&mut self) -> usize {
         let ct = (4 * 5 * 9) / 6; // n=1..4
-        let mut basis = AlternateBasis { active: false, n: 0, l: 0, x_axis: false, ..Default::default() };
+        let mut basis = AlternateBasis {
+            active: false,
+            n: 0,
+            l: 0,
+            x_axis: false,
+            ..Default::default()
+        };
         let (mut n, mut l, mut m) = (1, 0, 0);
         for _ in 0..ct {
             let mut ds = DerivedState::default();
@@ -464,7 +476,10 @@ impl Model {
             let mut ds = DerivedState::default();
             ds.m = i as i32 - l;
             for j in 0..sct {
-                ds.bstates.push(self.get_state_index(n, l, j as i32 - l).expect("state exists"));
+                ds.bstates.push(
+                    self.get_state_index(n, l, j as i32 - l)
+                        .expect("state exists"),
+                );
                 ds.coefs.push(C::new(0.0, 0.0));
             }
             ds.text = if arr.len() == 98 {
@@ -497,10 +512,14 @@ impl Model {
         for i in 0..sct {
             let mut ds = DerivedState::default();
             ds.text = names[i].to_string();
-            ds.bstates.push(self.get_state_index(2, 0, 0).expect("state exists"));
+            ds.bstates
+                .push(self.get_state_index(2, 0, 0).expect("state exists"));
             ds.coefs.push(C::new(0.0, 0.0));
             for j in 0..3 {
-                ds.bstates.push(self.get_state_index(2, 1, j as i32 - 1).expect("state exists"));
+                ds.bstates.push(
+                    self.get_state_index(2, 1, j as i32 - 1)
+                        .expect("state exists"),
+                );
                 ds.coefs.push(C::new(0.0, 0.0));
             }
             basis.alt_states.push(ds);
@@ -600,12 +619,20 @@ impl Model {
         for st in self.states.iter() {
             if st.m == 0 {
                 if st.mag() != 0.0 {
-                    out.push(Orbital { n: st.n, l: st.l, m: 0 });
+                    out.push(Orbital {
+                        n: st.n,
+                        l: st.l,
+                        m: 0,
+                    });
                 }
             } else if st.m > 0 {
                 let neg = self.state(st.n, st.l, -st.m);
                 if st.mag() != 0.0 || neg.mag() != 0.0 {
-                    out.push(Orbital { n: st.n, l: st.l, m: st.m });
+                    out.push(Orbital {
+                        n: st.n,
+                        l: st.l,
+                        m: st.m,
+                    });
                 }
             }
         }
@@ -662,7 +689,11 @@ impl Model {
             return;
         }
         let bvalue = (mult.ln() * 100.0).floor();
-        let bvalue = if bvalue.is_finite() { bvalue as i32 } else { self.brightness_bar };
+        let bvalue = if bvalue.is_finite() {
+            bvalue as i32
+        } else {
+            self.brightness_bar
+        };
         self.brightness_bar = bvalue.clamp(1, 4000);
         self.user_bright_mult = mult / self.best_brightness;
         self.color_mult = (self.brightness_bar as f64 / 100.0).exp();
@@ -769,10 +800,7 @@ impl Model {
         let mult = self.normmult;
         // reference: complex components for real single orbitals and
         // combinations of complex orbitals
-        let complex = matches!(
-            self.view_index,
-            VIEW_REAL | VIEW_COMPLEX | VIEW_COMBO_COMP
-        );
+        let complex = matches!(self.view_index, VIEW_REAL | VIEW_COMPLEX | VIEW_COMBO_COMP);
         let mut out: Vec<Vec<ShaderState>> = Vec::new();
         let mut seen: Vec<(i32, i32, i32)> = Vec::new();
         for st in self.states.iter() {
@@ -926,11 +954,7 @@ impl Model {
     }
 
     pub fn maximize(&mut self) {
-        let maxm = self
-            .states
-            .iter()
-            .map(|s| s.mag())
-            .fold(0.0f64, f64::max);
+        let maxm = self.states.iter().map(|s| s.mag()).fold(0.0f64, f64::max);
         if maxm == 0.0 {
             return;
         }
@@ -969,7 +993,8 @@ impl Model {
         if self.view_index == VIEW_REAL {
             let m = self.m_choice;
             if m == 0 {
-                self.state_mut(self.n_choice, self.l_choice, 0).set(1.0, 0.0);
+                self.state_mut(self.n_choice, self.l_choice, 0)
+                    .set(1.0, 0.0);
             } else if self.l_choice == 3 && self.cubic {
                 for i in 0..7 {
                     let ar = (m * 14 + i * 2) as usize;
@@ -1039,7 +1064,9 @@ impl Model {
     }
 
     pub fn edit_mag(&mut self, x: f64, y: f64) {
-        let Some(pi) = self.selected_phasor else { return };
+        let Some(pi) = self.selected_phasor else {
+            return;
+        };
         let ph = self.phasors[pi].clone();
         let ss2 = ph.w / 2.0;
         let x0 = ph.x + ss2;
@@ -1047,7 +1074,11 @@ impl Model {
         let (x, y) = (x - x0, y - y0);
         let mag = (x * x + y * y).sqrt() / ss2;
         let pha = (-y).atan2(x);
-        let (m, p) = if mag > 10.0 { (0.0, 0.0) } else { (mag.min(1.0), pha) };
+        let (m, p) = if mag > 10.0 {
+            (0.0, 0.0)
+        } else {
+            (mag.min(1.0), pha)
+        };
         let derived = match self.phasors[pi].state {
             PhasorState::Derived { basis, .. } => Some(basis),
             PhasorState::Basis(_) => None,
@@ -1064,7 +1095,9 @@ impl Model {
     }
 
     pub fn edit_mag_click(&mut self) {
-        let Some(pi) = self.selected_phasor else { return };
+        let Some(pi) = self.selected_phasor else {
+            return;
+        };
         let mag = match self.phasors[pi].state {
             PhasorState::Basis(idx) => self.states[idx].mag(),
             PhasorState::Derived { basis, idx } => self.bases[basis].alt_states[idx].mag(),
@@ -1085,7 +1118,9 @@ impl Model {
     }
 
     pub fn enter_selected_state(&mut self) {
-        let Some(pi) = self.selected_phasor else { return };
+        let Some(pi) = self.selected_phasor else {
+            return;
+        };
         for s in self.states.iter_mut() {
             s.set(0.0, 0.0);
         }
@@ -1207,14 +1242,21 @@ impl Model {
                 for (label, basis, offset) in [
                     ("Lx", bx, 0usize),
                     ("Ly", by, 0usize),
-                    ("Real (pz,px,py)", self.real_basis, if n == 2 { 2 } else { 6 }),
+                    (
+                        "Real (pz,px,py)",
+                        self.real_basis,
+                        if n == 2 { 2 } else { 6 },
+                    ),
                 ] {
                     let mut cx = x;
                     for i in 0..3usize {
                         cx = put!(
                             cx,
                             y,
-                            PhasorState::Derived { basis, idx: offset + i }
+                            PhasorState::Derived {
+                                basis,
+                                idx: offset + i
+                            }
                         );
                     }
                     rows.push((y, label.into()));
@@ -1222,7 +1264,11 @@ impl Model {
                 }
             }
             VIEW_COMBO_N3L2 | VIEW_COMBO_N4L2 => {
-                let n = if self.view_index == VIEW_COMBO_N3L2 { 3 } else { 4 };
+                let n = if self.view_index == VIEW_COMBO_N3L2 {
+                    3
+                } else {
+                    4
+                };
                 let (bx, by) = if self.view_index == VIEW_COMBO_N3L2 {
                     (self.n3l2x, self.n3l2y)
                 } else {
@@ -1245,7 +1291,10 @@ impl Model {
                         cx = put!(
                             cx,
                             y,
-                            PhasorState::Derived { basis, idx: offset + i }
+                            PhasorState::Derived {
+                                basis,
+                                idx: offset + i
+                            }
                         );
                     }
                     rows.push((y, label.into()));
@@ -1271,7 +1320,10 @@ impl Model {
                         cx = put!(
                             cx,
                             y,
-                            PhasorState::Derived { basis, idx: offset + i }
+                            PhasorState::Derived {
+                                basis,
+                                idx: offset + i
+                            }
                         );
                     }
                     rows.push((y, label.into()));
@@ -1286,11 +1338,7 @@ impl Model {
                 ] {
                     let mut cx = x;
                     for i in 0..4usize {
-                        cx = put!(
-                            cx,
-                            y,
-                            PhasorState::Derived { basis, idx: i }
-                        );
+                        cx = put!(cx, y, PhasorState::Derived { basis, idx: i });
                     }
                     rows.push((y, label.into()));
                     y += sz;
@@ -1309,7 +1357,10 @@ impl Model {
                     cx = put!(
                         cx,
                         y,
-                        PhasorState::Derived { basis: self.real_basis, idx: 1 + i }
+                        PhasorState::Derived {
+                            basis: self.real_basis,
+                            idx: 1 + i
+                        }
                     );
                 }
                 rows.push((y, "Real (s,pz,px,py)".into()));
@@ -1362,8 +1413,15 @@ mod probe_tests {
         m.l_choice = 3;
         m.m_choice = -3;
         m.orbital_changed();
-        println!("shader={} comps={}", m.shader_states().len(), m.component_states().len());
-        assert!(!m.shader_states().is_empty(), "negative-m complex orbital renders nothing");
+        println!(
+            "shader={} comps={}",
+            m.shader_states().len(),
+            m.component_states().len()
+        );
+        assert!(
+            !m.shader_states().is_empty(),
+            "negative-m complex orbital renders nothing"
+        );
     }
 }
 

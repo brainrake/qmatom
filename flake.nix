@@ -32,6 +32,8 @@
           packages = with pkgs; [
             rustc
             cargo
+            rustfmt
+            clippy
             wasm-bindgen-cli
             lld
             python3
