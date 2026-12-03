@@ -316,7 +316,7 @@ impl Qmatom {
                 Vec::new()
             };
             let pixels = if comps.len() > 1 {
-                glr.render_tiles(gl, &self.model, &self.rot, gw, gh, &comps)
+                glr.render_main_with_strip(gl, &self.model, &self.rot, gw, gh, &comps)
             } else {
                 glr.render(gl, &self.model, &self.rot, gw, gh)
             };

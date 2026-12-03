@@ -153,6 +153,41 @@ impl GlRenderer {
         self.flip(w, h)
     }
 
+    /// Main atom in the view with the per-component tiles in a bottom strip.
+    pub fn render_main_with_strip(
+        &mut self,
+        gl: &glow::Context,
+        m: &Model,
+        rot: &[f64; 9],
+        w: i32,
+        h: i32,
+        comps: &[Vec<qmatom_core::model::ShaderState>],
+    ) -> &[u8] {
+        self.ensure_size(gl, w, h);
+        let strip = ((h as f32 * 0.3) as i32).max(24).min(h / 2);
+        let main_h = (h - strip).max(1);
+        let n = comps.len().max(1) as i32;
+        let tw = (w / n).max(1);
+        let states = m.shader_states();
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+            // GL origin is bottom-left: y=0 is the bottom strip, the main atom
+            // occupies everything above it
+            self.draw(gl, m, rot, 0, strip, w, main_h, &states);
+            for (i, cs) in comps.iter().enumerate() {
+                self.draw(gl, m, rot, i as i32 * tw, 0, tw, strip, cs);
+            }
+            gl.read_pixels(
+                0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE,
+                glow::PixelPackData::Slice(Some(&mut self.rgba)),
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+        self.flip(w, h)
+    }
+
     fn flip(&mut self, w: i32, h: i32) -> &[u8] {
         // GL rows are bottom-up; flip into a packed top-down buffer.
         let stride = (w * 4) as usize;
