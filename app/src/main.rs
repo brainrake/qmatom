@@ -1,0 +1,455 @@
+//! qmatom — hydrogen atom orbital viewer.
+//! One egui UI for desktop and the web, one GLSL raytracer for both.
+
+mod charts;
+mod gl;
+
+use eframe::egui;
+use egui::containers::{CentralPanel, ComboBox, Panel};
+use gl::GlRenderer;
+use qmatom_core::model::{
+    Model, PhasorState, Sel, MODE_ANGLE, MODE_ROTATE_X, MODE_ROTATE_Y, MODE_ROTATE_Z,
+    MODE_SLICE, SLICE_NONE, VIEW_COMPLEX, VIEW_NAMES,
+};
+
+fn rotate(rot: &mut [f64; 9], a1: f64, a2: f64) {
+    let (r1c, r1s) = (a1.cos(), a1.sin());
+    let (r2c, r2s) = (a2.cos(), a2.sin());
+    let m2 = [
+        r1c, -r1s * r2s, r2c * r1s, 0.0, r2c, r2s, -r1s, -r1c * r2s, r1c * r2c,
+    ];
+    let m1 = *rot;
+    let mut r = [0.0f64; 9];
+    for j in 0..3 {
+        for i in 0..3 {
+            let mut v = 0.0;
+            for k in 0..3 {
+                v += m1[k + j * 3] * m2[i + k * 3];
+            }
+            r[i + j * 3] = v;
+        }
+    }
+    *rot = r;
+}
+
+struct Qmatom {
+    model: Model,
+    rot: [f64; 9],
+    glr: Option<GlRenderer>,
+    gl: Option<gl::Gl>,
+    tex: Option<egui::TextureHandle>,
+    now_ms: f64,
+}
+
+impl Qmatom {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let gl = cc.gl.clone();
+        let glr = gl.as_ref().and_then(|g| GlRenderer::new(g.as_ref()));
+        if glr.is_none() {
+            log::warn!("no glow context; the view will stay black");
+        }
+        let mut model = Model::new();
+        model.orbital_changed();
+        let mut rot = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        rotate(&mut rot, 0.0, -std::f64::consts::FRAC_PI_2);
+        Self { model, rot, glr, gl, tex: None, now_ms: 0.0 }
+    }
+
+    fn controls(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            ComboBox::from_id_salt("view")
+                .selected_text(VIEW_NAMES[self.model.view_index])
+                .show_ui(ui, |ui| {
+                    for (i, name) in VIEW_NAMES.iter().enumerate() {
+                        if ui
+                            .selectable_value(&mut self.model.view_index, i, *name)
+                            .clicked()
+                        {
+                            self.model.rebuild_phasors();
+                            self.model.selected_state = None;
+                            if i <= VIEW_COMPLEX {
+                                self.model.mouse_mode = MODE_ANGLE;
+                                self.model.orbital_changed();
+                            }
+                        }
+                    }
+                });
+            if self.model.view_index <= VIEW_COMPLEX {
+                ui.label("n");
+                let n = &mut self.model.n_choice;
+                if ui.add(egui::DragValue::new(n).range(1..=16)).changed() {
+                    if self.model.l_choice >= self.model.n_choice {
+                        self.model.l_choice = self.model.n_choice - 1;
+                    }
+                    self.model.orbital_changed();
+                }
+                ui.label("l");
+                let l = &mut self.model.l_choice;
+                let nmax = self.model.n_choice;
+                if ui.add(egui::DragValue::new(l).range(0..=nmax - 1)).changed() {
+                    self.model.m_choice = 0;
+                    self.model.orbital_changed();
+                }
+                ui.label("m");
+                let m = &mut self.model.m_choice;
+                let (lo, hi) = if self.model.l_choice == 0 {
+                    (0, 0)
+                } else {
+                    (0, self.model.l_choice * 2)
+                };
+                if ui.add(egui::DragValue::new(m).range(lo..=hi)).changed() {
+                    self.model.orbital_changed();
+                }
+            }
+            ComboBox::from_id_salt("slice")
+                .selected_text(["No Slicing", "X Slice", "Y Slice", "Z Slice"][self.model.slice_sel])
+                .show_ui(ui, |ui| {
+                    for i in 0..4 {
+                        if ui
+                            .selectable_value(&mut self.model.slice_sel, i,
+                                ["No Slicing", "X Slice", "Y Slice", "Z Slice"][i])
+                            .clicked()
+                            && i != SLICE_NONE
+                        {
+                            self.model.mouse_mode = MODE_SLICE;
+                        }
+                    }
+                });
+            if self.model.view_index > VIEW_COMPLEX {
+                ComboBox::from_id_salt("mouse")
+                    .selected_text(
+                        ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"]
+                            [self.model.mouse_mode.min(4)],
+                    )
+                    .show_ui(ui, |ui| {
+                        for (i, name) in
+                            ["View", "Rotate X", "Rotate Y", "Rotate Z", "Slice"].iter().enumerate()
+                        {
+                            ui.selectable_value(&mut self.model.mouse_mode, i, *name);
+                        }
+                    });
+            }
+            ComboBox::from_id_salt("samples")
+                .selected_text(format!("Samples = {}", self.model.samples))
+                .show_ui(ui, |ui| {
+                    for s in [9usize, 15, 25, 35, 45, 55] {
+                        ui.selectable_value(&mut self.model.samples, s, format!("Samples = {s}"));
+                    }
+                });
+            ui.separator();
+            ui.checkbox(&mut self.model.color, "Phase color");
+            ui.checkbox(&mut self.model.stopped, "Stopped");
+            ui.checkbox(&mut self.model.cubic, "Cubic f");
+            ui.checkbox(&mut self.model.axes_view, "Axes");
+            ui.checkbox(&mut self.model.dimensions, "Dimensions");
+            ui.checkbox(&mut self.model.auto_zoom, "Auto scale");
+            ui.checkbox(&mut self.model.animated_zoom, "Animated scale");
+            ui.checkbox(&mut self.model.always_norm, "Always normalize");
+            ui.separator();
+            ui.checkbox(&mut self.model.show_energy, "Energy");
+            ui.checkbox(&mut self.model.show_l, "Angular mom.");
+            ui.checkbox(&mut self.model.show_l2, "Ang. mom.²");
+            ui.checkbox(&mut self.model.show_radial, "Radial");
+            ui.separator();
+            if ui.button("Clear").clicked() {
+                self.model.do_clear();
+                self.model.selected_state = None;
+                self.model.rebuild_phasors();
+            }
+            if ui.button("Normalize").clicked() {
+                self.model.normalize();
+            }
+            if ui.button("Maximize").clicked() {
+                self.model.maximize();
+            }
+        });
+    }
+
+    fn sliders(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().slider_width = 110.0;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Speed");
+            ui.add(egui::Slider::new(&mut self.model.speed, 1.0..=180.0).show_value(false));
+            ui.label("Brightness");
+            let mut bar = self.model.brightness_bar;
+            if ui
+                .add(egui::Slider::new(&mut bar, 1..=4000).show_value(false))
+                .changed()
+            {
+                if self.model.best_brightness != 0.0 {
+                    self.model.user_bright_mult =
+                        (bar as f64 / 100.0).exp() / self.model.best_brightness;
+                }
+            }
+            ui.label("Resolution");
+            if ui
+                .add(egui::Slider::new(&mut self.model.resolution, 20..=300).show_value(false))
+                .changed()
+            {
+                self.model.resolution &= !1;
+            }
+            ui.label("Scale");
+            let mut scale = self.model.scale_bar;
+            if ui
+                .add(egui::Slider::new(&mut scale, 5..=1620).show_value(false))
+                .changed()
+            {
+                self.model.scale_bar = scale;
+                self.model.manual_scale = true;
+            }
+        });
+    }
+
+    fn view(&mut self, ui: &mut egui::Ui) {
+        let avail = ui.available_size();
+        let (rect, response) = ui.allocate_exact_size(avail, egui::Sense::drag());
+        self.model.last_view_w = rect.width() as f64;
+        self.model.last_view_h = rect.height() as f64;
+        // paint the raytraced frame into the rect
+        if let (Some(glr), Some(gl)) = (self.glr.as_mut(), self.gl.as_ref()) {
+            let grid = (self.model.resolution.max(2) & !1) as i32;
+            let pixels = glr.render(gl, &self.model, &self.rot, grid, grid);
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [grid as usize, grid as usize],
+                pixels,
+            );
+            match self.tex.as_mut() {
+                Some(t) => t.set(image, egui::TextureOptions::LINEAR),
+                None => {
+                    self.tex = Some(ui.ctx().load_texture(
+                        "orbital",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    ))
+                }
+            }
+        }
+        if let Some(tex) = self.tex.as_ref() {
+            ui.painter().image(
+                tex.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+        }
+        // drag handling
+        if response.dragged() {
+            let d = ui.ctx().input(|i| i.pointer.delta());
+            match self.model.mouse_mode {
+                MODE_ANGLE => rotate(
+                    &mut self.rot,
+                    (d.x as f64 / 40.0).clamp(-1.5, 1.5),
+                    -(d.y as f64 / 40.0).clamp(-1.5, 1.5),
+                ),
+                MODE_ROTATE_X => {
+                    self.model.rotate_pattern_xy((d.x + d.y) as f64 / 40.0, true)
+                }
+                MODE_ROTATE_Y => {
+                    self.model.rotate_pattern_xy((d.x + d.y) as f64 / 40.0, false)
+                }
+                MODE_ROTATE_Z => self.model.rotate_pattern_z((d.x + d.y) as f64 / 40.0),
+                MODE_SLICE => {
+                    if let Some(pos) = ui.ctx().input(|i| i.pointer.latest_pos()) {
+                        self.move_slice(pos, rect);
+                    }
+                }
+                _ => {}
+            }
+        }
+        // status line
+        ui.painter().text(
+            rect.right_bottom() + egui::vec2(-8.0, -6.0),
+            egui::Align2::RIGHT_BOTTOM,
+            format!(
+                "n={} l={} m={}   scale={}  bright={}",
+                self.model.n_choice, self.model.l_choice, self.model.m_choice,
+                self.model.scale_bar, self.model.brightness_bar
+            ),
+            egui::FontId::monospace(10.0),
+            egui::Color32::from_gray(120),
+        );
+    }
+
+    fn move_slice(&mut self, pos: egui::Pos2, rect: egui::Rect) {
+        let (x, y) = (
+            (pos.x - rect.left()) as f64,
+            (pos.y - rect.top()) as f64,
+        );
+        let (vw, vh) = (rect.width() as f64, rect.height() as f64);
+        let zoom = if self.model.slice_sel != SLICE_NONE { gl::ZOOM_SLICED } else { gl::ZOOM };
+        let mut scalex = vw * zoom / 2.0;
+        let mut scaley = vh * zoom / 2.0;
+        let aratio = vw / vh;
+        if aratio < 1.0 {
+            scaley *= aratio;
+        } else {
+            scalex /= aratio;
+        }
+        let vx0 = (x - vw / 2.0) / scalex;
+        let vy0 = -(y - vh / 2.0) / scaley;
+        let rot = self.rot;
+        let (mx, my, mz) = (
+            gl::VIEW_DIST * rot[2],
+            gl::VIEW_DIST * rot[5],
+            gl::VIEW_DIST * rot[8],
+        );
+        let (mvx, mvy, mvz) = (
+            vx0 * rot[0] + vy0 * rot[1] - rot[2],
+            vx0 * rot[3] + vy0 * rot[4] - rot[5],
+            vx0 * rot[6] + vy0 * rot[7] - rot[8],
+        );
+        let axis = self.model.slice_sel.saturating_sub(1);
+        let mut n = [0.0f64; 3];
+        n[axis] = 1.0;
+        let mut pp = [0.0f64; 3];
+        pp[axis] = self.model.slice_val;
+        let t = ((pp[0] - mx) * n[0] + (pp[1] - my) * n[1] + (pp[2] - mz) * n[2])
+            / (n[0] * mvx + n[1] * mvy + n[2] * mvz);
+        self.model.slice_val = (mx + mvx * t).clamp(-0.99, 0.99);
+    }
+
+    fn phasors(&mut self, ui: &mut egui::Ui) {
+        ui.heading("States");
+        let mut clicked = None;
+        ui.horizontal_wrapped(|ui| {
+            for (i, p) in self.model.phasors.iter_mut().enumerate() {
+                let (re, im, mag) = match p.state {
+                    PhasorState::Basis(idx) => {
+                        let s = &self.model.states[idx];
+                        (s.re, s.im, s.mag())
+                    }
+                    PhasorState::Derived { basis, idx } => {
+                        let d = &self.model.bases[basis].alt_states[idx];
+                        (d.re, d.im, d.mag())
+                    }
+                };
+                let (rect, resp) = ui.allocate_exact_size(
+                    egui::vec2(24.0, 24.0),
+                    egui::Sense::click(),
+                );
+                let p = ui.painter();
+                let bg = egui::Color32::from_white_alpha((40.0 + 200.0 * mag.min(1.0)) as u8);
+                p.rect_filled(rect, 2.0, bg);
+                let stroke = if self.model.selected_phasor == Some(i) {
+                    egui::Stroke::new(1.0, egui::Color32::YELLOW)
+                } else {
+                    egui::Stroke::new(1.0, egui::Color32::from_gray(70))
+                };
+                p.rect_stroke(rect, 2.0, stroke, egui::StrokeKind::Inside);
+                let c = rect.center();
+                p.line_segment(
+                    [c, egui::pos2(c.x + re as f32 * 12.0, c.y - im as f32 * 12.0)],
+                    egui::Stroke::new(1.0, egui::Color32::WHITE),
+                );
+                if resp.clicked() {
+                    clicked = Some(i);
+                }
+            }
+        });
+        if let Some(i) = clicked {
+            self.model.selected_phasor = Some(i);
+            self.model.selected_state = Some(match self.model.phasors[i].state {
+                PhasorState::Basis(idx) => Sel::Basis(idx),
+                PhasorState::Derived { basis, idx } => Sel::Derived { basis, idx },
+            });
+            self.model.edit_mag_click();
+        }
+    }
+}
+
+impl eframe::App for Qmatom {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let now = ctx.input(|i| i.time) * 1000.0;
+        let dt = if self.now_ms == 0.0 { 16.0 } else { now - self.now_ms };
+        self.now_ms = now;
+        self.model.update(now);
+        if !self.model.stopped {
+            ctx.request_repaint();
+        }
+        let _ = dt;
+
+        Panel::top("controls").show(ui, |ui| self.controls(ui));
+        Panel::bottom("sliders").show(ui, |ui| self.sliders(ui));
+        if self.model.show_energy || self.model.show_l || self.model.show_l2 || self.model.show_radial {
+            Panel::bottom("charts")
+                .exact_size(88.0)
+                .show(ui, |ui| {
+                    let which = [
+                        self.model.show_energy,
+                        self.model.show_l,
+                        self.model.show_l2,
+                        self.model.show_radial,
+                    ];
+                    let n = which.iter().filter(|b| **b).count().max(1) as f32;
+                    let rect = ui.available_rect_before_wrap();
+                    let w = rect.width() / n;
+                    let painter = ui.painter().clone();
+                    let mut x = rect.left();
+                    let r = |x: f32| {
+                        egui::Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(w, rect.height()))
+                    };
+                    if self.model.show_energy {
+                        charts::energy(&painter, r(x), &self.model);
+                        x += w;
+                    }
+                    if self.model.show_l {
+                        charts::ldist(&painter, r(x), &self.model, false);
+                        x += w;
+                    }
+                    if self.model.show_l2 {
+                        charts::ldist(&painter, r(x), &self.model, true);
+                        x += w;
+                    }
+                    if self.model.show_radial {
+                        charts::radial(&painter, r(x), &self.model);
+                    }
+                });
+        }
+        if self.model.view_index > VIEW_COMPLEX {
+            Panel::right("phasors")
+                .exact_size(220.0)
+                .show(ui, |ui| self.phasors(ui));
+        }
+        CentralPanel::default()
+            .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
+            .show(ui, |ui| self.view(ui));
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() {
+        env_logger::init();
+        let options = eframe::NativeOptions {
+            renderer: eframe::Renderer::Glow,
+            viewport: egui::ViewportBuilder::default().with_inner_size([1120.0, 760.0]),
+            ..Default::default()
+        };
+        eframe::run_native(
+            "qmatom",
+            options,
+            Box::new(|cc| Ok(Box::new(Qmatom::new(cc)))),
+        )
+    .expect("failed to start qmatom");
+}
+
+#[cfg(target_arch = "wasm32")]
+fn main() {}
+
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::JsCast;
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(start)]
+pub async fn start() -> Result<(), wasm_bindgen::JsValue> {
+    console_error_panic_hook::set_once();
+    let document = web_sys::window().unwrap().document().unwrap();
+    let canvas = document
+        .get_element_by_id("qmatom_canvas")
+        .ok_or("missing #qmatom_canvas")?
+        .dyn_into::<web_sys::HtmlCanvasElement>()?;
+    let options = eframe::WebOptions::default();
+    eframe::WebRunner::new()
+        .start(canvas, options, Box::new(|cc| Ok(Box::new(Qmatom::new(cc)))))
+        .await
+}

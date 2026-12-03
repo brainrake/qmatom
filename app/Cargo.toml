@@ -1,0 +1,28 @@
+[package]
+name = "qmatom"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "qmatom"
+path = "src/main.rs"
+
+[dependencies]
+qmatom-core = { path = "../core" }
+eframe = { version = "0.38", default-features = false, features = [
+  "default_fonts",
+  "glow",
+  "wayland",
+  "x11",
+] }
+glow = "0.17"
+log = "0.4"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+env_logger = "0.11"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+wasm-bindgen-futures = "0.4"
+console_error_panic_hook = "0.1"
+web-sys = { version = "=0.3.104", features = ["Document", "Window", "HtmlCanvasElement"] }

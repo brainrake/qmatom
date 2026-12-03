@@ -53,16 +53,16 @@
           nativeBuildInputs = [ pkgs.wasm-bindgen-cli pkgs.lld ];
           buildPhase = ''
             runHook preBuild
-            cargo build --release --target wasm32-unknown-unknown -p qmatom-web
+            cargo build --release --target wasm32-unknown-unknown -p qmatom
             runHook postBuild
           '';
           installPhase = ''
             runHook preInstall
             mkdir -p $out/pkg
-            cp web-rs/index.html $out/
+            cp app/index.html $out/
             cp favicon.ico $out/ 2>/dev/null || true
             wasm-bindgen --target web --no-typescript --out-dir $out/pkg \
-              --out-name qmatom target/wasm32-unknown-unknown/release/qmatom_web.wasm
+              --out-name qmatom target/wasm32-unknown-unknown/release/qmatom.wasm
             runHook postInstall
           '';
         };

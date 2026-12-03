@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hydrogen Atom Orbital Viewer — qmatom</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #060608; overflow: hidden; }
+  canvas#qmatom_canvas { width: 100vw; height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="qmatom_canvas" tabindex="0"></canvas>
+<script type="module">
+  import init from './pkg/qmatom.js';
+  init().catch(e => {
+    document.body.innerHTML =
+      '<pre style="color:#f66;padding:1em">wasm init failed: ' + e + '</pre>';
+  });
+</script>
+</body>
+</html>

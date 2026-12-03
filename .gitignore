@@ -1,10 +1,6 @@
 target/
-web-rs/pkg/
-web/dist/
-web/node_modules/
+app/pkg/
 *.webp
-
 !docs/
 !docs/*.webp
-
 /result

@@ -26,14 +26,14 @@ jobs:
       - name: wasm-bindgen-cli (pinned to Cargo.lock)
         run: cargo install wasm-bindgen-cli --version 0.2.127 --locked
       - name: build wasm
-        run: cargo build --release --target wasm32-unknown-unknown -p qmatom-web
+        run: cargo build --release --target wasm32-unknown-unknown -p qmatom
       - name: assemble site
         run: |
           mkdir -p site/pkg
-          cp web-rs/index.html site/
+          cp app/index.html site/
           [ -f favicon.ico ] && cp favicon.ico site/ || true
           wasm-bindgen --target web --no-typescript --out-dir site/pkg \
-            --out-name qmatom target/wasm32-unknown-unknown/release/qmatom_web.wasm
+            --out-name qmatom target/wasm32-unknown-unknown/release/qmatom.wasm
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
