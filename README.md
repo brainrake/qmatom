@@ -8,8 +8,7 @@ A rewrite of **Paul Falstad's [Hydrogen Atom Orbital Viewer](https://www.falstad
 — the Java applet that raytraces hydrogenic wavefunctions in 3-D — as a
 Rust + egui application that runs natively and in the browser.
 
-Original: [applet](https://www.falstad.com/qmatom/) ·
-[vendored `original/AtomViewer.java`](https://github.com/brainrake/qmatom/blob/main/original/AtomViewer.java).
+Original: [applet](https://www.falstad.com/qmatom/).
 
 Hydrogen-like orbitals ψₙₗₘ with the original's conventions (Bransden radial
 series, Condon–Shortley phase, tesseral real orbitals), raytraced per pixel
@@ -54,10 +53,10 @@ push to `main`.
 
 The application, its physics conventions, rendering algorithm and original
 source are due to **Paul Falstad** — <https://www.falstad.com/qmatom/>
-(© 2002, source included in `original/`). The original applet credits its
-raytracing approach to *Atom in a Box* by Dean Dauger.
+(© 2002). The original applet credits its raytracing approach to *Atom in a
+Box* by Dean Dauger. The original applet and its source are not redistributed
+here; see the link above.
 
 ## License
 
-New code in this repository: MIT. `original/` retains Paul Falstad's original
-copyright and is included for reference and attribution.
+New code in this repository: MIT.

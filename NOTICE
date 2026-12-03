@@ -1,10 +1,10 @@
-qmatom — rust rewrites of Paul Falstad's Hydrogen Atom Orbital Viewer
+qmatom — a Rust rewrite of Paul Falstad's Hydrogen Atom Orbital Viewer
 
-Original application, source and artwork:
-  AtomViewer.java (c) 2002 by Paul Falstad, www.falstad.com
-  Rendering algorithm based on Atom in a Box by Dean Dauger (www.dauger.com).
+This application and its physics and rendering conventions derive from
+  Hydrogen Atom Orbital Viewer (c) 2002 by Paul Falstad, www.falstad.com
   https://www.falstad.com/qmatom/
+whose raytracing approach is based on Atom in a Box by Dean Dauger
+(www.dauger.com).
 
-The original Java source is included verbatim in original/ for reference
-and attribution. All new code in core/, web-rs/, native/ and web/ is a
-derivative work implementing the same physics and rendering conventions.
+No part of the original applet (source, jar, artwork or pages) is
+redistributed here; see the link above for the original.
